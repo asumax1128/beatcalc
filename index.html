@@ -350,9 +350,8 @@ function lv20(){ // log（底 2, 3, 5, 10）
 const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8,lv9,lv10,lv11,lv12,lv13,lv14,lv15,lv16,lv17,lv18,lv19,lv20];
 
 /* ===== 分数・√の表示：MathML への変換層（ここ1か所だけ。生成関数は表示文字列のまま） ===== */
-// 「数字・√・/・× ÷ + −・.」の連なりのうち分数（/）を含むものを1つの <math> にする（中の √ は <msqrt>）。それ以外の文字はそのまま。
-// 分数を含まない文字列（Lv12 の 2√2 など）は従来どおり canvas の文字列表示。
-const MATH_RUN=/[0-9√\/×÷+−.]*\/[0-9√\/×÷+−.]*/g;
+// 「数字・√・/・× ÷ + −・.」の連なりのうち分数（/）か √ を含むものを1つの <math> にする（分数は <mfrac>、√ は <msqrt>）。それ以外の文字はそのまま。
+const MATH_RUN=/[0-9√\/×÷+−.]*[\/√][0-9√\/×÷+−.]*/g;
 const escH=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function mAtom(t){ // "35" "0.5" "√3" "2√3" → MathML。ほかの形は null
   let m=t.match(/^\d+(?:\.\d+)?$/); if(m) return `<mn>${t}</mn>`;
@@ -372,16 +371,16 @@ function mRun(run){ // 数式の連なり → <math> の中身。分数は「原
   return out;
 }
 const MCACHE=new Map(), mathFail=[];
-function mathHTML(s){ // → {math:true/false, html}。分数が無ければ math:false（従来どおり文字列表示）
+function mathHTML(s){ // → {math:true/false, html}。分数も √ も無ければ math:false（従来どおり canvas の文字列表示）
   if(MCACHE.has(s)) return MCACHE.get(s);
   let r={math:false,html:escH(s)};
-  if(s.includes('/')){ let ok=true,html='',last=0;
+  if(/[\/√]/.test(s)){ let ok=true,html='',last=0;
     s.replace(MATH_RUN,(run,pos)=>{ const m=mRun(run); if(m===null) ok=false;
       else { html+=escH(s.slice(last,pos))+`<math displaystyle="true"><mrow>${m}</mrow></math>`; last=pos+run.length; } return run; });
     if(ok){ html+=escH(s.slice(last)); r={math:true,html}; } else mathFail.push(s); }   // 変換できない形は文字列表示に戻す
   MCACHE.set(s,r); return r;
 }
-// 問題ごとの表示経路：t=問題文を DOM で、c=候補3つを DOM で（1つでも数式を含めば3つとも DOM で揃える）
+// 問題ごとの表示経路：t=問題文を DOM で、c=候補3つを DOM で（1つでも数式（分数・√）を含めば3つとも DOM で揃える）
 // f=候補に分数がある（縦分数のためノーツを高くする）
 function qMath(q){ if(!q.mx) q.mx={t:mathHTML(q.text).math,c:q.cands.some(c=>mathHTML(c).math),f:q.cands.some(c=>c.includes('/'))}; return q.mx; }
 
@@ -626,7 +625,8 @@ function ovChips(slot,q,x,y,w,h,alpha,txts){
   const row=CH[slot];
   if(chipQ[slot]!==q){ chipQ[slot]=q;
     q.cands.forEach((c,i)=>{ const e=row[i], m=mathHTML(c); e.style.width=w+'px'; e.style.height=h+'px';
-      e.dataset.fs=fitEl(e,m.html,w-14,h-14,c.includes('/')?h*0.5:L.noteH*(c.length<=4?0.58:0.44),10); }); }
+      const fr=c.includes('/');   // 分数は上下に余白を取る。分数でない候補（√ を含む）は余白を詰めて従来の文字サイズに近づける
+      e.dataset.fs=fitEl(e,m.html,w-(fr?14:6),h-(fr?14:4),fr?h*0.5:L.noteH*(c.length<=4?0.58:0.44),10); }); }
   for(let i=0;i<3;i++){ const e=row[i]; e.style.transform=`translate(${x[i]}px,${y}px)`; e.style.opacity=alpha; e.style.color=txts[i]; }
 }
 function ovHideChips(slot){ if(chipQ[slot]===undefined) return; for(const e of CH[slot]) e.style.opacity=0; chipQ[slot]=undefined; }
