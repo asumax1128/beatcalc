@@ -754,29 +754,24 @@ function draw(){
   // 問題エリア
   rr(mx,qTop,W-mx*2,qH,18); g2.fillStyle=fever?'rgba(60,44,10,.65)':'rgba(20,28,54,.75)'; g2.fill();
   g2.strokeStyle=fever?'rgba(255,210,74,.55)':'rgba(69,224,255,.22)'; g2.lineWidth=1.5; g2.stroke();
-  const cq=isQuestionBar(bar)?Q[bar]:null, nq=Q[bar+1];
+  const cq=isQuestionBar(bar)?Q[bar]:null;
   g2.textAlign='center'; g2.textBaseline='middle';
   const qDom=!!(cq&&qMath(cq).t);
-  if(qDom){ // 分数・√を含む問題文：DOM（MathML）。予告帯（下34px）の上の枠に収める
-    const bh=qH-34-6;
+  if(qDom){ // 分数を含む問題文：DOM（MathML）。問題エリアいっぱいの枠に収める
+    const bh=qH-6;
     QB.style.display='flex';
     if(qbQ!==cq){ qbQ=cq; QB.style.width=innerW+'px'; QB.style.height=bh+'px'; QB.style.transform=`translate(${cx-innerW/2}px,${qTop+3}px)`;
       QB.dataset.fs=fitEl(QB,mathHTML(cq.text).html,innerW,bh,Math.min(50,W*0.12),14); }
   }else{ QB.style.display='none'; qbQ=null; }
   if(cq){
-    if(!qDom){ fitText(cq.text,innerW,Math.min(50,W*0.12),'900'); g2.fillStyle='#fff'; g2.fillText(cq.text,cx,qTop+qH*0.42); }
+    if(!qDom){ fitText(cq.text,innerW,Math.min(50,W*0.12),'900'); g2.fillStyle='#fff'; g2.fillText(cq.text,cx,qTop+qH*0.5); }
   }else if(sec==='intro'){
     const n=INTRO-bar; fitText('READY',innerW,40,'900'); g2.fillStyle='#fff'; g2.fillText(n>1?'READY':'GO!',cx,qTop+qH*0.36);
     g2.font='700 14px -apple-system,sans-serif'; g2.fillStyle='#8b96b8'; g2.fillText(`1問目まで ${n} 小節`,cx,qTop+qH*0.60);
   }else if(sec==='outro'||sec==='end'){
     fitText('FINISH',innerW,40,'900'); g2.fillStyle='#ffd24a'; g2.fillText('FINISH!',cx,qTop+qH*0.45);
   }
-  // 予告（次の問題の式を小さく。レベルも添える）
-  if(nq){
-    g2.fillStyle='rgba(255,255,255,.07)'; rr(mx+10,qTop+qH-34,W-mx*2-20,26,8); g2.fill();
-    const t=`つぎ Lv.${nq.level}  `+nq.text.replace(/ ?は？$|すると？$|しきると？$/,'');
-    fitText(t,W-mx*2-36,15,'700'); g2.fillStyle='#b9c4e6'; g2.fillText(t,cx,qTop+qH-21);
-  }
+  // v3.2：予告（次の問題の表示）は廃止。次の問題を前もって作る仕組みは内部でそのまま
   // レベル変化のお知らせ（フィールド上部）
   if(G.lvFx){ const a=(now-G.lvFx.t)/900; if(a<1){ const up=G.lvFx.up, t=up?`LEVEL UP!  Lv.${G.lvFx.lv}`:`Lv.${G.lvFx.lv} に下がる`;
     g2.globalAlpha=1-a*a; fitText(t,innerW,up?26:22,'900'); g2.fillStyle=up?'#ffd24a':'#ff5a6e'; g2.shadowColor=g2.fillStyle; g2.shadowBlur=12;
