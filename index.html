@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3.1</title>
+<title>BEAT×CALC v3.2</title>
 <style>
 :root{--bg:#0a0e1a;--ink:#eef3ff;--dim:#8b96b8;--cy:#45e0ff;--mg:#ff4fa3;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#141b2e;--line:#26304d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -40,16 +40,27 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 .cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--dim)}
 .cell b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .cell.w{grid-column:span 2}
+/* v3.2：分数・√を含む問題文と候補は DOM（HTML＋MathML）で canvas の上に重ねる */
+#ov{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;overflow:hidden}
+#ov.on{display:block}
+#qbox,.chip{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.1;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+#qbox{font-weight:900}
+.chip{font-weight:800;will-change:transform,opacity}
+.mx>span{display:inline-block}
+.mx math{font-family:inherit;font-weight:inherit;font-size:1em}
+.mx mfrac{padding:0 .08em}
+.mx mo{padding:0 .08em}
 .p{color:var(--gd)!important}.g{color:var(--cy)!important}.d{color:var(--ok)!important}.m{color:var(--ng)!important}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="ov"><div id="qbox" class="mx"></div></div>
 <div id="safe"></div>
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3.1</div>
+ <div class="ver">BEAT×CALC v3.2</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -338,6 +349,42 @@ function lv20(){ // log（底 2, 3, 5, 10）
 }
 const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8,lv9,lv10,lv11,lv12,lv13,lv14,lv15,lv16,lv17,lv18,lv19,lv20];
 
+/* ===== 分数・√の表示：MathML への変換層（ここ1か所だけ。生成関数は表示文字列のまま） ===== */
+// 「数字・√・/・× ÷ + −・.」の連なりのうち分数（/）を含むものを1つの <math> にする（中の √ は <msqrt>）。それ以外の文字はそのまま。
+// 分数を含まない文字列（Lv12 の 2√2 など）は従来どおり canvas の文字列表示。
+const MATH_RUN=/[0-9√\/×÷+−.]*\/[0-9√\/×÷+−.]*/g;
+const escH=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function mAtom(t){ // "35" "0.5" "√3" "2√3" → MathML。ほかの形は null
+  let m=t.match(/^\d+(?:\.\d+)?$/); if(m) return `<mn>${t}</mn>`;
+  m=t.match(/^(\d*)√(\d+)$/); if(!m) return null;
+  const r=`<msqrt><mn>${m[2]}</mn></msqrt>`; return m[1]?`<mrow><mn>${m[1]}</mn>${r}</mrow>`:r;
+}
+function mRun(run){ // 数式の連なり → <math> の中身。分数は「原子 / 原子」だけを <mfrac>（子は必ず <mrow> 2つ）にする
+  const T=run.match(/\d*√\d+|\d+(?:\.\d+)?|[\/×÷+−]/g); if(!T||T.join('')!==run) return null;
+  let out='';
+  for(let i=0;i<T.length;i++){ const t=T[i];
+    if('×÷+−'.includes(t)){ out+=`<mo>${t}</mo>`; continue; }
+    const a=mAtom(t); if(!a) return null;                      // 先頭や連続の / などはここで不可
+    if(T[i+1]==='/'){ const d=T[i+2]!==undefined?mAtom(T[i+2]):null; if(!d) return null;
+      out+=`<mfrac displaystyle="true"><mrow>${a}</mrow><mrow>${d}</mrow></mfrac>`; i+=2; }
+    else out+=a;
+  }
+  return out;
+}
+const MCACHE=new Map(), mathFail=[];
+function mathHTML(s){ // → {math:true/false, html}。分数が無ければ math:false（従来どおり文字列表示）
+  if(MCACHE.has(s)) return MCACHE.get(s);
+  let r={math:false,html:escH(s)};
+  if(s.includes('/')){ let ok=true,html='',last=0;
+    s.replace(MATH_RUN,(run,pos)=>{ const m=mRun(run); if(m===null) ok=false;
+      else { html+=escH(s.slice(last,pos))+`<math displaystyle="true"><mrow>${m}</mrow></math>`; last=pos+run.length; } return run; });
+    if(ok){ html+=escH(s.slice(last)); r={math:true,html}; } else mathFail.push(s); }   // 変換できない形は文字列表示に戻す
+  MCACHE.set(s,r); return r;
+}
+// 問題ごとの表示経路：t=問題文を DOM で、c=候補3つを DOM で（1つでも数式を含めば3つとも DOM で揃える）
+// f=候補に分数がある（縦分数のためノーツを高くする）
+function qMath(q){ if(!q.mx) q.mx={t:mathHTML(q.text).math,c:q.cands.some(c=>mathHTML(c).math),f:q.cands.some(c=>c.includes('/'))}; return q.mx; }
+
 // 誤答2つを選ぶ：重複なし・正解と同じキーなし。構造的な間違いを優先し、±1だけの組は避ける
 function pickWrongs(g){
   const seen=new Set([g.a.k]), pool=[];
@@ -562,10 +609,27 @@ function layout(){
   cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
   SAFE_B=document.getElementById('safe').getBoundingClientRect().height||0;
   const mx=Math.max(8,W*0.03), lw=(W-mx*2)/3;
-  const hud=46, qTop=hud+8, qH=Math.max(120,H*0.20);
+  const hud=46, qTop=hud+8, qH=Math.max(150,H*0.20);   // v3.2：縦分数の問題文が収まるよう最小を120→150
   const fieldTop=qTop+qH+28, padH=Math.max(84,Math.min(130,H*0.14))+SAFE_B, lineY=H-padH;
-  L={mx,lw,hud,qTop,qH,fieldTop,lineY,padH,noteH:Math.max(46,Math.min(62,H*0.07))};
+  L={mx,lw,hud,qTop,qH,fieldTop,lineY,padH,noteH:Math.max(46,Math.min(62,H*0.07)),noteHM:Math.max(82,Math.min(110,H*0.128))};  // noteHM：縦分数の候補を載せるノーツの高さ
+  ovReset();
 }
+/* --- DOM オーバーレイ（問題文・候補チップ）。位置は毎フレーム canvas のノーツと同じ値で transform --- */
+const OV=document.getElementById('ov'), QB=document.getElementById('qbox');
+const CH=[0,1].map(()=>[0,1,2].map(()=>{const e=document.createElement('div');e.className='chip mx';e.style.opacity=0;OV.appendChild(e);return e;}));
+const chipQ=[null,null]; let qbQ=null;
+function ovReset(){ chipQ[0]=chipQ[1]=null; qbQ=null; }
+// 中身を入れて、枠（maxW×maxH）に収まるまで文字を小さくする
+function fitEl(el,html,maxW,maxH,size,min){ el.innerHTML='<span>'+html+'</span>'; const sp=el.firstChild; let s=Math.round(size);
+  for(;;){ el.style.fontSize=s+'px'; const r=sp.getBoundingClientRect(); if((r.width<=maxW&&r.height<=maxH)||s<=min) break; s--; } return s; }
+function ovChips(slot,q,x,y,w,h,alpha,txts){
+  const row=CH[slot];
+  if(chipQ[slot]!==q){ chipQ[slot]=q;
+    q.cands.forEach((c,i)=>{ const e=row[i], m=mathHTML(c); e.style.width=w+'px'; e.style.height=h+'px';
+      e.dataset.fs=fitEl(e,m.html,w-14,h-14,c.includes('/')?h*0.5:L.noteH*(c.length<=4?0.58:0.44),10); }); }
+  for(let i=0;i<3;i++){ const e=row[i]; e.style.transform=`translate(${x[i]}px,${y}px)`; e.style.opacity=alpha; e.style.color=txts[i]; }
+}
+function ovHideChips(slot){ if(chipQ[slot]===undefined) return; for(const e of CH[slot]) e.style.opacity=0; chipQ[slot]=undefined; }
 addEventListener('resize',layout); layout();
 function rr(x,y,w,h,r){g2.beginPath();g2.moveTo(x+r,y);g2.arcTo(x+w,y,x+w,y+h,r);g2.arcTo(x+w,y+h,x,y+h,r);g2.arcTo(x,y+h,x,y,r);g2.arcTo(x,y,x+w,y,r);g2.closePath();}
 function fitText(t,maxW,size,weight='800'){let s=size;do{g2.font=`${weight} ${s}px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif`;if(g2.measureText(t).width<=maxW)break;s-=1;}while(s>10);return s;}
@@ -587,6 +651,7 @@ function draw(){
   const bg=g2.createLinearGradient(0,0,0,H);
   if(fever){bg.addColorStop(0,'#2a1d08');bg.addColorStop(1,'#120c18');}else{bg.addColorStop(0,'#111a36');bg.addColorStop(1,'#080b15');}
   g2.fillStyle=bg; g2.fillRect(0,0,W,H);
+  OV.classList.toggle('on',mode==='play');
   if(mode!=='play'){ return; }
   if(st>=0) checkMisses(st);
   if(st>=0&&isQuestionBar(bar)){ ensureQuestion(bar); markPresented(bar); }
@@ -619,17 +684,20 @@ function draw(){
     if(SHOW_KEYS){g2.fillStyle='rgba(200,215,255,.45)'; g2.font='700 13px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle';
     g2.fillText('DFJ'[i],x+lw/2,lineY+12+(H-lineY-20-SAFE_B)/2);}}
   // ノーツ（現在の小節と直前の小節の余韻）
-  const travel=lineY-fieldTop;
+  const travel=lineY-fieldTop, used=[false,false];
+  L.notes=[];                                // 検品用：このフレームで描いたノーツの位置
   for(const b of [bar-1,bar]){
     const q=Q[b]; if(!q) continue;
     const p=(st-b*BAR)/(3*BEAT);          // 0:小節頭（上端）→1:4拍目（ライン）
     if(p<0) continue;
     const after=st-q.target;               // 4拍目以降の経過
-    let y=fieldTop+p*travel - noteH/2;
+    const dom=qMath(q).c, nh=qMath(q).f?L.noteHM:noteH;   // 縦分数の候補はノーツを高くする（中心の動きは同じ）
+    let y=fieldTop+p*travel - nh/2;
     let alpha=Math.min(1,p*4);
-    if(q.judged){ y=Math.min(y,lineY-noteH/2+Math.max(0,after)*40); alpha=Math.max(0,1-(after-0.05)/0.45); }
-    else if(after>0) y=lineY-noteH/2+after*travel/(3*BEAT);
+    if(q.judged){ y=Math.min(y,lineY-nh/2+Math.max(0,after)*40); alpha=Math.max(0,1-(after-0.05)/0.45); }
+    else if(after>0) y=lineY-nh/2+after*travel/(3*BEAT);
     if(alpha<=0) continue;
+    const xs=[],txts=[];
     for(let i=0;i<3;i++){
       const x=mx+lw*i+lw*0.06, w=lw*0.88;
       let stroke=fever?'#ffd24a':'#45e0ff', fill='rgba(20,30,58,.94)', txt='#ffffff';
@@ -640,16 +708,18 @@ function draw(){
       }
       g2.globalAlpha=alpha;
       g2.shadowColor=stroke; g2.shadowBlur=q.judged&&i===q.correct?18:8;
-      rr(x,y,w,noteH,12); g2.fillStyle=fill; g2.fill(); g2.lineWidth=2.5; g2.strokeStyle=stroke; g2.stroke();
+      rr(x,y,w,nh,12); g2.fillStyle=fill; g2.fill(); g2.lineWidth=2.5; g2.strokeStyle=stroke; g2.stroke();
       g2.shadowBlur=0;
-      const s=fitText(q.cands[i],w-14,Math.round(noteH*(q.cands[i].length<=4?0.58:0.44)));
-      g2.fillStyle=txt; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText(q.cands[i],x+w/2,y+noteH/2+1);
-      g2.globalAlpha=1;
+      if(!dom){ fitText(q.cands[i],w-14,Math.round(nh*(q.cands[i].length<=4?0.58:0.44)));
+        g2.fillStyle=txt; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText(q.cands[i],x+w/2,y+nh/2+1); }
+      g2.globalAlpha=1; xs.push(x); txts.push(txt); L.notes.push({bar:b,i,x,y,w,h:nh,dom});
     }
+    if(dom){ const sl=b&1; used[sl]=true; ovChips(sl,q,xs,y,lw*0.88,nh,alpha,txts); }
   }
+  for(const sl of [0,1]) if(!used[sl]) ovHideChips(sl);
   // 判定表示
   if(G.lastJudge){const a=(now-G.lastJudge.t)/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
-    const y=lineY-noteH-34-a*14; g2.globalAlpha=1-a*a;
+    const y=lineY-(qMath(q).f?L.noteHM:noteH)-34-a*14; g2.globalAlpha=1-a*a;
     const s=fitText(tx,W*0.8,34,'900'); g2.fillStyle=c; g2.textAlign='center'; g2.textBaseline='middle';
     g2.shadowColor=c; g2.shadowBlur=14; g2.fillText(tx,W/2,y); g2.shadowBlur=0;
     let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
@@ -686,8 +756,15 @@ function draw(){
   g2.strokeStyle=fever?'rgba(255,210,74,.55)':'rgba(69,224,255,.22)'; g2.lineWidth=1.5; g2.stroke();
   const cq=isQuestionBar(bar)?Q[bar]:null, nq=Q[bar+1];
   g2.textAlign='center'; g2.textBaseline='middle';
+  const qDom=!!(cq&&qMath(cq).t);
+  if(qDom){ // 分数・√を含む問題文：DOM（MathML）。予告帯（下34px）の上の枠に収める
+    const bh=qH-34-6;
+    QB.style.display='flex';
+    if(qbQ!==cq){ qbQ=cq; QB.style.width=innerW+'px'; QB.style.height=bh+'px'; QB.style.transform=`translate(${cx-innerW/2}px,${qTop+3}px)`;
+      QB.dataset.fs=fitEl(QB,mathHTML(cq.text).html,innerW,bh,Math.min(50,W*0.12),14); }
+  }else{ QB.style.display='none'; qbQ=null; }
   if(cq){
-    fitText(cq.text,innerW,Math.min(50,W*0.12),'900'); g2.fillStyle='#fff'; g2.fillText(cq.text,cx,qTop+qH*0.42);
+    if(!qDom){ fitText(cq.text,innerW,Math.min(50,W*0.12),'900'); g2.fillStyle='#fff'; g2.fillText(cq.text,cx,qTop+qH*0.42); }
   }else if(sec==='intro'){
     const n=INTRO-bar; fitText('READY',innerW,40,'900'); g2.fillStyle='#fff'; g2.fillText(n>1?'READY':'GO!',cx,qTop+qH*0.36);
     g2.font='700 14px -apple-system,sans-serif'; g2.fillStyle='#8b96b8'; g2.fillText(`1問目まで ${n} 小節`,cx,qTop+qH*0.60);
@@ -771,7 +848,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,mathHTML,mathFail,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
 </body>
