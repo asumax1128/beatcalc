@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1a">
+<title>BEAT×CALC 試作 v2.2</title>
+<style>
+:root{--bg:#0a0e1a;--ink:#eef3ff;--dim:#8b96b8;--cy:#45e0ff;--mg:#ff4fa3;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#141b2e;--line:#26304d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
+ font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,sans-serif;
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#safe{position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);pointer-events:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px 22px calc(24px + env(safe-area-inset-bottom,0px));
+ background:radial-gradient(120% 80% at 50% 0%,#18224a 0%,var(--bg) 60%);text-align:center;z-index:5}
+.screen.on{display:flex}
+.logo{font-weight:900;font-size:clamp(40px,13vw,64px);letter-spacing:.02em;line-height:1;margin:0}
+.logo .x{color:var(--mg);margin:0 .06em}
+.logo .b{color:var(--cy)}
+.ver{margin-top:10px;font-size:14px;color:var(--dim);letter-spacing:.2em}
+.how{margin:30px 0 26px;max-width:340px;font-size:15px;line-height:1.75;color:#c9d2ee}
+.how b{color:var(--gd)}
+.btn{appearance:none;border:0;border-radius:14px;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation}
+.btn.main{width:min(320px,86vw);padding:17px 0;font-size:20px;color:#071021;background:linear-gradient(180deg,#7cf0ff,#2fc6ef);box-shadow:0 6px 0 #1a7f9c,0 10px 30px rgba(69,224,255,.25)}
+.btn.main:active{transform:translateY(4px);box-shadow:0 2px 0 #1a7f9c}
+.btn.sub{width:min(320px,86vw);padding:13px 0;margin-top:14px;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line)}
+.btn.sm{padding:10px 0;width:56px;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line)}
+.foot{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:12px;color:#5d6788}
+h2{margin:0 0 6px;font-size:22px}
+.note{font-size:13px;color:var(--dim);line-height:1.7;max-width:340px}
+.offv{font-size:44px;font-weight:900;margin:18px 0 6px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;justify-content:center;margin:10px 0}
+input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
+#calTap{width:180px;height:180px;border-radius:50%;margin:22px 0 10px;font-size:26px;color:#071021;background:radial-gradient(circle at 50% 35%,#9ff6ff,#2fc6ef);box-shadow:0 0 0 8px rgba(69,224,255,.12)}
+#calTap.hit{transform:scale(.95)}
+.score{font-size:clamp(48px,15vw,72px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1;margin:6px 0 2px;background:linear-gradient(180deg,#fff,#9feaff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(340px,90vw);margin:16px 0 6px}
+.cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--dim)}
+.cell b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.cell.w{grid-column:span 2}
+.p{color:var(--gd)!important}.g{color:var(--cy)!important}.d{color:var(--ok)!important}.m{color:var(--ng)!important}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="safe"></div>
+
+<section id="title" class="screen on">
+ <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
+ <div class="ver">BEAT×CALC 試作 v2.2</div>
+ <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>5コンボごとにレベルUP、ミスで Lv.1 へ。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
+ <button class="btn main" id="bStart">スタート</button>
+ <button class="btn sub" id="bSet">音ズレ補正</button>
+ <div class="foot" id="offInfo">補正 0 ms</div>
+</section>
+
+<section id="settings" class="screen">
+ <h2>音ズレ補正</h2>
+ <div class="note">叩くタイミングが判定より遅れがちならプラス、早すぎがちならマイナス。<br>キャリブレーションで自動測定もできます。</div>
+ <div class="offv" id="offVal">0 ms</div>
+ <input type="range" id="offRange" min="-300" max="300" step="1" value="0">
+ <div class="row">
+  <button class="btn sm" data-d="-10">−10</button><button class="btn sm" data-d="-1">−1</button>
+  <button class="btn sm" data-d="1">+1</button><button class="btn sm" data-d="10">+10</button>
+ </div>
+ <button class="btn main" id="bCal" style="margin-top:18px">自動測定（8回タップ）</button>
+ <button class="btn sub" id="bSetBack">もどる</button>
+</section>
+
+<section id="calib" class="screen">
+ <h2>キャリブレーション</h2>
+ <div class="note">「カッ」という音に合わせて<br>ボタンを8回タップ（PCはどのキーでも可）。<br>画面は見ずに、音だけに合わせてください。</div>
+ <button class="btn" id="calTap">TAP</button>
+ <div class="offv" id="calCnt" style="font-size:30px">0 / 8</div>
+ <div class="note" id="calMsg">&nbsp;</div>
+ <button class="btn sub" id="bCalBack">もどる</button>
+</section>
+
+<section id="result" class="screen">
+ <div class="ver" style="margin:0">RESULT</div>
+ <div class="score" id="rScore">0</div>
+ <div class="note" id="rSub"></div>
+ <div class="grid">
+  <div class="cell">正解率<b id="rAcc">0%</b></div>
+  <div class="cell">最大コンボ<b id="rMax">0</b></div>
+  <div class="cell"><span class="p">Perfect</span><b id="rP">0</b></div>
+  <div class="cell"><span class="g">Great</span><b id="rG">0</b></div>
+  <div class="cell"><span class="d">Good</span><b id="rD">0</b></div>
+  <div class="cell"><span class="m">Miss</span><b id="rM">0</b></div>
+  <div class="cell">誤答<b id="rW">0</b></div>
+  <div class="cell">早／遅<b id="rEL">0／0</b></div>
+  <div class="cell w">最高到達レベル<b id="rLv">Lv.1</b></div>
+ </div>
+ <button class="btn main" id="bRetry" style="margin-top:14px">もう1回</button>
+ <button class="btn sub" id="bTitle">タイトルへ</button>
+</section>
+
+<script>
+'use strict';
+/* ===== 定数（設計書どおり） ===== */
+const BPM=128, BEAT=60/BPM, BAR=BEAT*4, S16=BEAT/4;
+const BARS=48, INTRO=4, NA=16, NB=16, NF=8, OUTRO=4;        // 4+16+16+8+4=48
+const WIN_P=0.080, WIN_G=0.160, WIN_D=0.260;               // 判定窓（秒）
+const ACCEPT=0.400;                                         // この範囲のタップは「その問への回答」とみなす（窓外はMiss）
+const PT_OK=700, PT_P=300, PT_G=200, PT_D=100;
+const FEVER_COMBO=16, FEVER_BARS=8, FEVER_MUL=2;
+const LOOKAHEAD=0.12, TICK_MS=25;
+const LS_KEY='beatcalc_offset_ms';
+
+/* ===== 状態 ===== */
+let ctx=null, master=null, comp=null, musicBus=null, musicLP=null, noiseBuf=null;
+let mode='title';          // title | play | result | calib
+let t0=0, nextStep=0, schedTimer=null;
+let offsetMs=0;
+let Q=[];                  // Q[bar] = 問題
+let G=null;                // ゲーム統計
+let fx=[];                 // 表示用エフェクト
+let laneFlash=[0,0,0];
+let testMode=false;
+
+try{const v=parseInt(localStorage.getItem(LS_KEY),10); if(!isNaN(v)) offsetMs=Math.max(-300,Math.min(300,v));}catch(e){}
+
+/* ===== 区間 ===== */
+function sectionOf(bar){
+  if(bar<INTRO) return 'intro';
+  if(bar<INTRO+NA) return 'A';
+  if(bar<INTRO+NA+NB) return 'B';
+  if(bar<INTRO+NA+NB+NF) return 'F';
+  if(bar<BARS) return 'outro';
+  return 'end';
+}
+function isQuestionBar(bar){const s=sectionOf(bar);return s==='A'||s==='B'||s==='F';}
+function qIndexOf(bar){return bar-INTRO;} // 0..39
+function targetOf(bar){return bar*BAR+3*BEAT;} // 4拍目（曲頭からの秒）
+
+/* ===== 乱数・出題（v2：コンボ連動の難易度階段 Lv1〜Lv8） ===== */
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+const M='−';
+const LV_MAX=8, LV_STEP=5;   // 正解でコンボが5の倍数に達するたびに+1（上限8）。間違えたらLv1
+const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;};
+const lcm=(a,b)=>a/gcd(a,b)*b;
+// 表示用の数（負号は全角マイナス、浮動小数の誤差を丸める）
+const N=n=>{const r=Math.round(n*1000)/1000;return (r<0?M:'')+String(Math.abs(r));};
+// 候補：s=表示、k=重複判定キー、w=どんな間違いか、v=数値（数値の候補のみ）
+const num=(v,w)=>({s:N(v),k:'n:'+Math.round(v*1e6),w,v});
+const frac=(p,q,w)=>{ if(q===0) return null; if(q<0){p=-p;q=-q;} const g=gcd(p,q)||1; p/=g;q/=g;
+  return {s:q===1?N(p):(p<0?M:'')+Math.abs(p)+'/'+q, k:'n:'+Math.round(p/q*1e6), w, v:p/q}; };
+const str=(s,w,k)=>({s,k:k||('s:'+s),w});
+const SUP={2:'²',3:'³',4:'⁴',5:'⁵',6:'⁶'}, SUB={2:'₂',3:'₃',5:'₅',10:'₁₀'};
+const sg=n=>(n<0?M+(-n):'+'+n);              // 符号つき定数項
+function poly(b,c){ // x² + bx + c の表示
+  let s='x²'; if(b===1)s+='+x'; else if(b===-1)s+=M+'x'; else if(b!==0)s+=sg(b)+'x';
+  if(c!==0)s+=sg(c); return s; }
+function factorStr(p,q){ const [a,b]=[p,q].sort((x,y)=>y-x); return `(x${sg(a)})(x${sg(b)})`; }
+const fKey=(p,q)=>'f:'+[p,q].sort((x,y)=>x-y).join(',');
+function rootsStr(r1,r2){ const [a,b]=[r1,r2].sort((x,y)=>x-y); return a===b?`x=${N(a)}`:`x=${N(a)}, ${N(b)}`; }
+const rKey=(r1,r2)=>'r:'+[r1,r2].sort((x,y)=>x-y).join(',');
+
+/* --- 各レベルの生成器：{q:問題文, a:正解候補, pool:誤答候補（ありがちな間違い）} --- */
+function lv1(){ // 1桁の足し算・引き算
+  let a=rnd(1,9),b=rnd(1,9); while(a===b) b=rnd(1,9);
+  if(Math.random()<0.5){const v=a+b;
+    return {q:`${a}+${b} は？`,a:num(v),pool:[num(v+1,'±1'),num(v-1,'±1'),num(v-10,'繰り上がり忘れ'),num(Math.abs(a-b),'たし算とひき算の取り違え'),num(v+10,'桁違い')]};}
+  const x=Math.max(a,b),y=Math.min(a,b),v=x-y;
+  return {q:`${x}${M}${y} は？`,a:num(v),pool:[num(v+1,'±1'),num(v-1,'±1'),num(x+y,'たし算とひき算の取り違え'),num(v+10,'桁違い')]};
+}
+function lv2(){ // 2桁の足し算・引き算、九九
+  const k=pick(['add','sub','mul']);
+  if(k==='add'){const a=rnd(12,79),b=rnd(12,89-a+9),v=a+b, nc=(Math.floor(a/10)+Math.floor(b/10))*10+((a+b)%10);
+    return {q:`${a}+${b} は？`,a:num(v),pool:[num(nc,'繰り上がり忘れ'),num(v+10,'桁違い(±10)'),num(v-10,'桁違い(±10)'),num(v+1,'±1'),num(v-1,'±1')]};}
+  if(k==='sub'){const a=rnd(31,98),b=rnd(12,a-10),v=a-b,
+      dd=Math.abs(Math.floor(a/10)-Math.floor(b/10))*10+Math.abs(a%10-b%10);
+    return {q:`${a}${M}${b} は？`,a:num(v),pool:[num(dd,'大きい方から引いた(繰り下がり忘れ)'),num(v+10,'桁違い(±10)'),num(v-10,'桁違い(±10)'),num(v+1,'±1'),num(v-1,'±1')]};}
+  const a=rnd(2,9),b=rnd(2,9),v=a*b;
+  return {q:`${a}×${b} は？`,a:num(v),pool:[num(a*(b+1),'九九の隣の段'),num(a*(b-1),'九九の隣の段'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'桁違い(±10)')]};
+}
+function lv3(){ // 割り算（九九の逆）、2手の計算
+  if(Math.random()<0.35){const q=rnd(2,9),b=rnd(2,9);
+    return {q:`${q*b}÷${b} は？`,a:num(q),pool:[num(q+1,'±1'),num(q-1,'±1'),num(b,'割る数と取り違え'),num(q*b-b,'引き算と混同'),num(q+10,'桁違い')]};}
+  for(let t=0;t<50;t++){
+    const k=pick(['mulsub','muladd','addmul','submul','divadd','divsub']); let q,v,pool;
+    if(k==='mulsub'){const a=rnd(3,9),b=rnd(4,9),c=rnd(2,b-1);v=a*b-c;q=`${a}×${b}${M}${c}`;pool=[num(a*(b-c),'演算順序'),num(a*b+c,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
+    else if(k==='muladd'){const a=rnd(3,9),b=rnd(3,9),c=rnd(2,9);v=a*b+c;q=`${a}×${b}+${c}`;pool=[num(a*(b+c),'演算順序'),num(a*b-c,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v-10,'±10')];}
+    else if(k==='addmul'){const a=rnd(2,9),b=rnd(3,9),c=rnd(3,9);v=a+b*c;q=`${a}+${b}×${c}`;pool=[num((a+b)*c,'演算順序'),num(b*c-a,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
+    else if(k==='submul'){const b=rnd(2,6),c=rnd(3,9),a=b*c+rnd(4,30);v=a-b*c;q=`${a}${M}${b}×${c}`;pool=[num((a-b)*c,'演算順序'),num(a+b*c,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
+    else if(k==='divadd'){const e=rnd(2,9),r=rnd(3,9),f=rnd(2,19);v=r+f;q=`${e*r}÷${e}+${f}`;pool=[num(r-f,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];
+      if((e*r)%(e+f)===0) pool.unshift(num((e*r)/(e+f),'演算順序'));}
+    else {const e=rnd(2,9),r=rnd(6,12),f=rnd(2,r-1);v=r-f;q=`${e*r}÷${e}${M}${f}`;pool=[num(r+f,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
+    if(v>0) return {q:q+' は？',a:num(v),pool};
+  }
+  return lv2();
+}
+function lv4(){ // 小数・分数の足し算・引き算、約分
+  const k=pick(['dadd','dsub','fadd','fsub','red','red']);
+  const dec=(t,w)=>num(t/10,w); // t：0.1単位の整数
+  const ds=t=>N(t/10);
+  const nz=(lo,hi)=>{let x;do{x=rnd(lo,hi);}while(x%10===0);return x;}; // 小数第1位が0にならない数
+  if(k==='dadd'){const a=nz(11,59),b=nz(11,49),v=a+b, carry=(a%10+b%10)>=10;
+    return {q:`${ds(a)}+${ds(b)} は？`,a:dec(v),pool:[carry?dec(v-10,'繰り上がり忘れ'):dec(v+10,'1違い'),dec(v+1,'0.1違い'),dec(v-1,'0.1違い'),num(v,'小数点の付け忘れ'),dec(v*10,'小数点の位置ずれ')]};}
+  if(k==='dsub'){const a=nz(31,98),b=nz(11,a-11),v=a-b, borrow=(a%10)<(b%10);
+    return {q:`${ds(a)}${M}${ds(b)} は？`,a:dec(v),pool:[borrow?dec(v+10,'繰り下がり忘れ'):dec(v-10,'1違い'),dec(v+1,'0.1違い'),dec(v-1,'0.1違い'),num(v,'小数点の付け忘れ')]};}
+  const DEN=[2,3,4,5,6,8];
+  if(k==='fadd'||k==='fsub'){
+    for(let t=0;t<50;t++){const b=pick(DEN),d=pick(DEN); if(b===d) continue;
+      const a=rnd(1,b-1),c=rnd(1,d-1); if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
+      const L=lcm(b,d);
+      if(k==='fadd'){const n=a*d+c*b, D=b*d;
+        return {q:`${a}/${b}+${c}/${d} は？`,a:frac(n,D),pool:[frac(a+c,b+d,'分母どうしも足した'),frac(a+c,L,'通分で分子をそろえ忘れ'),frac(a*c,b*d,'かけ算と混同'),frac(n+1,D,'分子の計算ミス'),frac(n-1,D,'分子の計算ミス')].filter(Boolean)};}
+      if(a*d<=c*b) continue; const n=a*d-c*b, D=b*d;
+      return {q:`${a}/${b}${M}${c}/${d} は？`,a:frac(n,D),pool:[frac(a-c,b-d,'分母どうしも引いた'),frac(a-c,L,'通分で分子をそろえ忘れ'),frac(n+1,D,'分子の計算ミス'),frac(n-1,D,'分子の計算ミス'),frac(a*d+c*b,D,'たし算と混同')].filter(Boolean)};
+    }
+  }
+  // 約分：答えは既約分数。途中までの約分（値は同じだが約分しきれていない）は「約分忘れ」の誤答として出す
+  for(let t=0;t<50;t++){const q=rnd(3,9),p=rnd(1,q-1); if(gcd(p,q)!==1) continue;
+    const kk=pick([2,3,4,5,6]),n=kp(p,kk),d=kp(q,kk);
+    const pool=[];
+    if(kk===4) pool.push(str(`${2*p}/${2*q}`,'約分忘れ（途中まで）'));
+    if(kk===6) pool.push(str(`${3*p}/${3*q}`,'約分忘れ（途中まで）'),str(`${2*p}/${2*q}`,'約分忘れ（途中まで）'));
+    pool.push(str(`${p}/${d}`,'分子だけ割った'),str(`${n}/${q}`,'分母だけ割った'),str(`${q}/${p}`,'分母と分子が逆'),str(`${p+1}/${q}`,'分子の計算ミス'));
+    return {q:`${n}/${d} を約分しきると？`,a:str(`${p}/${q}`),pool,reduce:true};
+  }
+  return lv3();
+}
+function kp(x,k){return x*k;}
+function lv5(){ // 割合・％、単位換算
+  const k=pick(['off','pct','unit','unit']);
+  if(k==='off'){const P=rnd(3,20)*100,r=pick([10,20,25,30,40,50]),v=P*(100-r)/100;
+    return {q:`${P}円の${r}%引きは？`,a:num(v),pool:[num(P*r/100,'割引額を答えた'),num(P-r,'%の数をそのまま引いた'),num(P*(100+r)/100,'増しと取り違え'),num(v-100,'±100')]};}
+  if(k==='pct'){const P=rnd(2,20)*100,r=pick([10,20,25,30,40,50,60,75]),v=P*r/100;
+    return {q:`${P}の${r}%は？`,a:num(v),pool:[num(P*r/10,'桁違い'),num(P*r/1000,'桁違い'),num(P-v,'残りを答えた'),num(P+v,'増しと取り違え')]};}
+  const U=pick([['km','m',1000],['m','cm',100],['kg','g',1000],['L','mL',1000],['cm','mm',10],['時間','分',60],['分','秒',60]]);
+  let amt; if(U[2]===60) amt=pick([rnd(1,4)+0.5,rnd(2,5)]); else amt=Math.random()<0.6?rnd(11,49)/10:rnd(2,9);
+  const v=Math.round(amt*U[2]*1000)/1000;
+  const pool=U[2]===60?[num(Math.round(amt*100),'60でなく100で換算'),num(Math.floor(amt)*U[2]+Math.round((amt%1)*10),'小数部分をそのまま足した'),num(v+U[2],'±1'+U[1]),num(v/10,'桁違い')]
+                     :[num(v*10,'桁違い'),num(v/10,'桁違い'),num(amt*(U[2]===1000?100:1000),'換算の倍率違い'),num(v+U[2]/10,'端数のずれ')];
+  return {q:`${N(amt)}${U[0]} は何${U[1]}？`,a:num(v),pool};
+}
+function lv6(){ // 平方根・指数、式の値
+  const k=pick(['sqrt','pow','lin','sq']);
+  if(k==='sqrt'){const n=rnd(2,15),s=n*n;
+    return {q:`√${s} は？`,a:num(n),pool:[num(s/2,'2で割った'),num(n+1,'±1'),num(n-1,'±1'),num(s,'√を外しただけ'),num(2*n,'2倍した')]};}
+  if(k==='pow'){let a,n; do{a=rnd(2,6);n=rnd(2,4);}while(Math.pow(a,n)>300);
+    const v=Math.pow(a,n);
+    return {q:`${a}${SUP[n]} は？`,a:num(v),pool:[num(a*n,'指数をかけた'),num(Math.pow(n,a),'底と指数の取り違え'),num(Math.pow(a,n+1),'指数が1つずれ'),num(Math.pow(a,n-1),'指数が1つずれ'),num(v+1,'±1')]};}
+  if(k==='lin'){const a=rnd(2,6),b=pick([-9,-7,-5,-4,-3,-2,-1,1,2,3,4,5,7,9]),x=pick([-4,-3,-2,-1,2,3,4,5]),v=a*x+b;
+    const pool=[num(-a*x+b,'xの符号ミス'),num(a*x-b,'定数の符号ミス'),num(v+1,'±1'),num(v-1,'±1')];
+    if(x>0) pool.unshift(num(a*10+x+b,`${a}xを「${a}${x}」と並べた`));
+    return {q:`x=${N(x)} のとき ${a}x${sg(b)} は？`,a:num(v),pool};}
+  const x=pick([-4,-3,-2,-1]),b=rnd(2,6),v=x*x+b*x;
+  return {q:`x=${N(x)} のとき ${poly(b,0)} は？`,a:num(v),pool:[num(-x*x+b*x,'x²を負にした'),num(x*x-b*x,'符号ミス'),num(2*x+b*x,'x²を2xとした'),num(v+1,'±1'),num(v-1,'±1')]};
+}
+function otherPairs(p,q){ // 積が同じで和が違う組、和が同じで積が違う組
+  const prod=p*q,sum=p+q,sameP=[],sameS=[];
+  for(let r=-12;r<=12;r++){ if(r===0) continue;
+    if(Math.abs(r)<=9&&prod%r===0){const s=prod/r; if(r<=s&&r+s!==sum&&Math.abs(s)<=9) sameP.push([r,s]);}
+    const s=sum-r; if(Math.abs(r)<=9&&s!==0&&r<=s&&r*s!==prod&&Math.abs(s)<=9) sameS.push([r,s]); }
+  return {sameP,sameS};
+}
+function lv7(){ // 因数分解、2次方程式の解
+  let p,q; do{p=pick([-7,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7]);q=pick([-7,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7]);}while(p===q||p+q===0);
+  const {sameP,sameS}=otherPairs(p,q), b=p+q, c=p*q;
+  if(Math.random()<0.55){
+    const pool=[Object.assign(str(factorStr(-p,-q),'符号ミス',fKey(-p,-q)),{first:true}),str(factorStr(p,-q),'片方の符号ミス',fKey(p,-q)),str(factorStr(-p,q),'片方の符号ミス',fKey(-p,q))];
+    shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(factorStr(r,s),'積だけ合わせた',fKey(r,s))));
+    shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(factorStr(r,s),'和だけ合わせた',fKey(r,s))));
+    return {q:`${poly(b,c)} を因数分解すると？`,a:str(factorStr(p,q),'',fKey(p,q)),pool,fac:{b,c}};
+  }
+  // (x+p)(x+q)=0 の解は x=−p, −q
+  const pool=[Object.assign(str(rootsStr(p,q),'解の符号ミス',rKey(p,q)),{first:true}),str(rootsStr(-p,q),'片方の符号ミス',rKey(-p,q))];
+  shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(rootsStr(-r,-s),'積だけ合わせた',rKey(-r,-s))));
+  shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(rootsStr(-r,-s),'和だけ合わせた',rKey(-r,-s))));
+  return {q:`${poly(b,c)}=0 の解は？`,a:str(rootsStr(-p,-q),'',rKey(-p,-q)),pool,quad:{b,c}};
+}
+const TRIG_V={'1/2':0.5,'√2/2':Math.SQRT1_2,'√3/2':Math.sqrt(3)/2,'√3/3':Math.sqrt(3)/3,'1':1,'√3':Math.sqrt(3),'2':2,'√2':Math.SQRT2,'2√3/3':2/Math.sqrt(3)};
+const TRIG={sin:{30:'1/2',45:'√2/2',60:'√3/2'},cos:{30:'√3/2',45:'√2/2',60:'1/2'},tan:{30:'√3/3',45:'1',60:'√3'}};
+const RECIP={'1/2':'2','√2/2':'√2','√3/2':'2√3/3','√3/3':'√3','1':'1','√3':'√3/3'};
+const tc=(s,w)=>({s,k:'n:'+Math.round(TRIG_V[s]*1e6),w,v:TRIG_V[s]});
+function lv8(){ // 三角比、対数、数列の第n項
+  const k=pick(['trig','trig','log','seq']);
+  if(k==='trig'){const f=pick(['sin','cos','tan']),ang=pick([30,45,60]),ans=TRIG[f][ang],comp=90-ang;
+    const pool=[];
+    for(const g of ['sin','cos','tan']) if(g!==f) pool.push(tc(TRIG[g][ang],'関数の取り違え'));
+    pool.push(tc(TRIG[f][comp===ang?30:comp],'30°と60°の取り違え'));
+    pool.push(tc(RECIP[ans],'逆数にした'));
+    return {q:`${f}${ang}° は？`,a:tc(ans),pool};}
+  if(k==='log'){const b=pick([2,2,3,5,10]),n=rnd(1,{2:6,3:4,5:3,10:4}[b]),x=Math.pow(b,n);
+    return {q:`log${SUB[b]}${x} は？`,a:num(n),pool:[num(x/b,'割り算と混同'),num(n+1,'±1'),num(n-1,'±1'),num(b,'底を答えた'),num(x-b,'引き算と混同')]};}
+  if(Math.random()<0.6){const a=rnd(1,9),d=rnd(2,9),n=rnd(5,12),v=a+(n-1)*d;
+    return {q:`${a}, ${a+d}, ${a+2*d}, … の第${n}項は？`,a:num(v),pool:[num(a+n*d,'n−1をnにした'),num(n*d,'初項を無視'),num(v-d,'1項ずれ'),num(v+d,'1項ずれ')]};}
+  const a=rnd(1,5),r=pick([2,3]),n=rnd(4,r===2?7:5),v=a*Math.pow(r,n-1);
+  return {q:`${a}, ${a*r}, ${a*r*r}, … の第${n}項は？`,a:num(v),pool:[num(a*Math.pow(r,n),'n−1をnにした'),num(a+(n-1)*r,'等差数列と混同'),num(a*r*(n-1),'累乗をかけ算にした'),num(v/r,'1項ずれ')]};
+}
+const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8];
+
+// 誤答2つを選ぶ：重複なし・正解と同じキーなし。構造的な間違いを優先し、±1だけの組は避ける
+function pickWrongs(g){
+  const seen=new Set([g.a.k]), pool=[];
+  for(const o of g.pool){ if(!o||seen.has(o.k)) continue;
+    if(o.v!==undefined&&(!isFinite(o.v)||(o.v<0&&g.a.v>=0&&!/符号/.test(o.w)))) continue;
+    if(o.s===g.a.s) continue;
+    seen.add(o.k); pool.push(o); }
+  const isPM=o=>/^±/.test(o.w)||/0\.1違い|1違い/.test(o.w);
+  const st=shuffle(pool.filter(o=>!isPM(o))), pm=shuffle(pool.filter(isPM));
+  const out=[];
+  const fi=st.findIndex(o=>o.first); if(fi>=0&&Math.random()<0.6) out.push(st.splice(fi,1)[0]);
+  else if(st.length) out.push(st.shift());
+  const rest=shuffle([...st,...pm]);
+  if(rest.length) out.push(rest.shift());
+  // 数値問題：「真ん中が正解」に偏らないよう半分の確率で同じ側に差し替え
+  if(out.length===2&&g.a.v!==undefined&&out[0].v!==undefined&&out[1].v!==undefined&&(out[0].v-g.a.v)*(out[1].v-g.a.v)<0&&Math.random()<0.5){
+    const alt=rest.find(o=>o.v!==undefined&&(o.v-g.a.v)*(out[0].v-g.a.v)>0); if(alt) out[1]=alt; }
+  return out;
+}
+const GEN_TRIES=60;   // 作り直しの上限（v2.2：出題済みの問題文と同じなら作り直す）
+function genQuestion(bar,level){
+  const asked=G&&G.asked; let dup=null;
+  for(let t=0;t<GEN_TRIES;t++){
+    const g=GEN[level](), wr=pickWrongs(g);
+    if(wr.length<2) continue;
+    const cs=shuffle([g.a,wr[0],wr[1]]);
+    if(new Set(cs.map(c=>c.s)).size!==3||new Set(cs.map(c=>c.k)).size!==3) continue;
+    const q={bar,level,text:g.q,cands:cs.map(c=>c.s),correct:cs.indexOf(g.a),why:wr.map(o=>o.w),
+      target:targetOf(bar),judged:false,res:null,tapLane:-1,delta:0,pts:0};
+    if(asked&&asked.has(q.text)){ dup=q; continue; }   // 出題済み → 作り直し
+    return q;
+  }
+  if(dup){ dup.dupFallback=true; if(G) G.dupFallbacks.push({bar,level,text:dup.text}); return dup; } // 上限到達：重複を許して出す
+  throw new Error('genQuestion failed Lv'+level);
+}
+// 小節の頭で「出題された」とみなして登録（予告だけで差し替えられた問題は登録しない）
+function markPresented(bar){
+  const q=Q[bar]; if(!q||q.presented) return;
+  q.presented=true; G.asked.add(q.text); if(q.level>G.maxAsked) G.maxAsked=q.level;
+}
+// 次の問題のレベル予測：今の問題が未判定なら「正解した場合」のレベル
+function levelIfCorrect(){ const c=G.combo+1; return (c%LV_STEP===0)?Math.min(LV_MAX,G.level+1):G.level; }
+function ensureQuestion(bar){
+  if(bar<0||bar>=BARS||!isQuestionBar(bar)) return null;
+  if(!Q[bar]){ const prev=Q[bar-1]; Q[bar]=genQuestion(bar,(prev&&!prev.judged)?levelIfCorrect():G.level); }
+  return Q[bar];
+}
+// 判定後：予告済みの次の問題のレベルが確定レベルと違えば作り直す（＝間違えてLv1に落ちたとき）
+function reconcileNext(q){
+  const n=Q[q.bar+1];
+  if(n&&!n.judged&&n.level!==G.level){ Q[q.bar+1]=genQuestion(q.bar+1,G.level); Q[q.bar+1].replaced=true; }
+}
+
+/* ===== オーディオ ===== */
+function initAudio(){
+  if(ctx) return;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  ctx=new AC({latencyHint:'interactive'});
+  comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;comp.attack.value=0.003;comp.release.value=0.15;
+  master=ctx.createGain();master.gain.value=0.9;
+  musicLP=ctx.createBiquadFilter();musicLP.type='lowpass';musicLP.frequency.value=4000;musicLP.Q.value=0.6;
+  musicBus=ctx.createGain();musicBus.gain.value=0.8;
+  musicBus.connect(musicLP);musicLP.connect(comp);comp.connect(master);master.connect(ctx.destination);
+  const len=ctx.sampleRate*1;noiseBuf=ctx.createBuffer(1,len,ctx.sampleRate);
+  const d=noiseBuf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+}
+function unlockAudio(){initAudio(); if(ctx.state!=='running') ctx.resume();
+  // iOS：無音を1つ鳴らしてアンロック
+  const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0);}
+const mtof=m=>440*Math.pow(2,(m-69)/12);
+function env(g,t,a,peak,dec){g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+dec);}
+function kick(t,v=1,dest=musicBus){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';
+  o.frequency.setValueAtTime(170,t);o.frequency.exponentialRampToValueAtTime(42,t+0.13);
+  env(g,t,0.002,v,0.32);o.connect(g);g.connect(dest);o.start(t);o.stop(t+0.4);}
+function noise(t,dur,v,type,freq,q=0.8,dest=musicBus){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+  s.buffer=noiseBuf;f.type=type;f.frequency.value=freq;f.Q.value=q;env(g,t,0.001,v,dur);
+  s.connect(f);f.connect(g);g.connect(dest);s.start(t,Math.random()*0.5);s.stop(t+dur+0.05);}
+function hat(t,v=0.25,open=false){noise(t,open?0.16:0.035,v,'highpass',7500);}
+function clap(t,v=0.5){noise(t,0.012,v*0.8,'bandpass',1400,1.2);noise(t+0.012,0.012,v*0.7,'bandpass',1500,1.2);noise(t+0.024,0.14,v,'bandpass',1300,0.9);}
+function tone(t,midi,dur,v,type='sawtooth',cut=1200,dest=musicBus){const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+  o.type=type;o.frequency.setValueAtTime(mtof(midi),t);f.type='lowpass';f.frequency.setValueAtTime(cut*2.2,t);f.frequency.exponentialRampToValueAtTime(Math.max(120,cut*0.5),t+dur);
+  env(g,t,0.004,v,dur);o.connect(f);f.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+0.05);}
+function block(t,v=0.35,freq=1750){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(freq,t);
+  env(g,t,0.001,v,0.05);o.connect(g);g.connect(musicBus);o.start(t);o.stop(t+0.1);}
+// コード進行：Am - F - C - G
+const PROG=[{r:45,ch:[57,60,64]},{r:41,ch:[57,60,65]},{r:48,ch:[55,60,64]},{r:43,ch:[55,59,62]}];
+function scheduleStep(step,t){
+  const bar=Math.floor(step/16), s=step%16, sec=sectionOf(bar);
+  const ch=PROG[bar%4];
+  const fever=G&&bar>=G.feverStart&&bar<G.feverEnd;
+  if(sec==='end'){ if(s===0){kick(t,1);noise(t,1.4,0.25,'highpass',5000);ch.ch.forEach(m=>tone(t,m,1.8,0.09,'triangle',2500));tone(t,ch.r,1.8,0.25,'sawtooth',500);} return; }
+  // 区間ごとのフィルタで少しずつ明るく
+  if(s===0){const cut={intro:1400,A:2600,B:4200,F:6500,outro:2200}[sec]*(fever?1.4:1);
+    musicLP.frequency.setTargetAtTime(Math.min(cut,12000),t,0.3);}
+  const lvl={intro:0,A:1,B:2,F:3,outro:-1}[sec];
+  // キック
+  if(s%4===0){ if(!(sec==='outro'&&bar>=BARS-2)) kick(t, lvl>=2?1:0.85); }
+  if(lvl>=3&&s===14) kick(t,0.55);
+  // ハット
+  if(lvl===0){ if(s%4===2) hat(t,0.18); }
+  else if(lvl===1){ if(s%2===0) hat(t, s%4===2?0.24:0.1); }
+  else if(lvl>=2){ hat(t, s%4===2?0.26:(s%2===0?0.12:0.06), s%8===6 && lvl>=3); }
+  else if(lvl===-1&&bar<BARS-2){ if(s%4===2) hat(t,0.15); }
+  // クラップ（2・4拍）
+  if(lvl>=2&&(s===4||s===12)) clap(t,0.45);
+  // 答える瞬間（4拍目）の合図：出題小節のみ
+  if(isQuestionBar(bar)&&s===12) block(t,0.3,lvl>=2?2100:1750);
+  // ベース
+  if(lvl>=1||sec==='intro'&&bar>=2){
+    const pat=lvl>=2?[0,3,6,8,10,14]:[0,4,8,12];
+    if(pat.includes(s)){const oct=(lvl>=2&&(s===6||s===14))?12:0; tone(t,ch.r+oct,lvl>=2?0.16:0.22,lvl===0?0.18:0.3,'sawtooth',lvl>=2?900:600);}
+  }else if(lvl===-1&&s===0){ tone(t,ch.r,BAR*0.9,0.22,'sawtooth',400); }
+  // コード
+  if(sec==='intro'&&s===0) ch.ch.forEach(m=>tone(t,m,BAR*0.95,0.05,'triangle',1800));
+  if(lvl===1&&(s===0||s===10)) ch.ch.forEach(m=>tone(t,m,0.3,0.06,'triangle',2200));
+  if(lvl>=2&&(s===0||s===6||s===10)) ch.ch.forEach(m=>tone(t,m,0.22,0.055,'square',2600));
+  if(lvl===-1&&s===0) ch.ch.forEach(m=>tone(t,m,BAR*0.95,0.06,'triangle',1600));
+  // 終盤・フィーバーのアルペジオ
+  if(lvl>=3||fever){ const arp=[...ch.ch,ch.ch[0]+12]; if(s%2===0) tone(t,arp[(s/2)%4]+12,0.12,fever?0.07:0.05,fever?'sawtooth':'square',3500); }
+}
+function scheduler(){
+  if(mode!=='play'||!ctx) return;
+  while(nextStep<=BARS*16 && t0+nextStep*S16 < ctx.currentTime+LOOKAHEAD){ scheduleStep(nextStep,t0+nextStep*S16); nextStep++; }
+  const st=songNow(), b=Math.floor(st/BAR);
+  checkMisses(st);                    // 判定（レベル確定）を先に
+  if(isQuestionBar(b)){ ensureQuestion(b); markPresented(b); }
+  if(st>=-BAR) ensureQuestion(b+1);   // 描画が止まっていても出題・判定は進む
+}
+// 打撃音（判定と無関係に即時）
+function tapSound(lane){
+  if(!ctx) return; const t=ctx.currentTime;
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime([660,880,1100][lane]*1.6,t);o.frequency.exponentialRampToValueAtTime([660,880,1100][lane],t+0.04);
+  env(g,t,0.001,0.32,0.08);o.connect(g);g.connect(comp);o.start(t);o.stop(t+0.12);
+  noise(t,0.03,0.25,'highpass',4000,0.7,comp);
+}
+
+/* ===== 時刻（Web Audio 時計基準） ===== */
+// 入力イベントの時刻(performance基準ms) → 「耳に届いている」オーディオ時刻
+function audioTimeAt(perfMs){
+  if(ctx.getOutputTimestamp){const ts=ctx.getOutputTimestamp();
+    if(ts&&ts.performanceTime>0&&ts.contextTime>0) return ts.contextTime+(perfMs-ts.performanceTime)/1000;}
+  return ctx.currentTime-(ctx.outputLatency||ctx.baseLatency||0)+(perfMs-performance.now())/1000;
+}
+// 曲頭からの秒（補正込み）
+function songAt(perfMs){return audioTimeAt(perfMs)-t0-offsetMs/1000;}
+function songNow(){return songAt(performance.now());}
+
+/* ===== 判定 ===== */
+function newGame(){
+  G={score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
+     level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[]};
+  Q=[];fx=[];
+}
+function judgeAt(lane,st){
+  const bar=Math.floor((st+BAR/2)/BAR);
+  let q=null,best=1e9;
+  for(let b=bar-1;b<=bar+1;b++){const c=Q[b]; if(!c||c.judged) continue; const d=Math.abs(st-c.target); if(d<best){best=d;q=c;}}
+  if(!q||best>ACCEPT) return null;
+  const delta=st-q.target, ad=Math.abs(delta);
+  q.judged=true;q.tapLane=lane;q.delta=delta;
+  if(ad>WIN_P){ if(delta<0) G.early++; else G.late++; }
+  const fever=q.bar>=G.feverStart&&q.bar<G.feverEnd, mul=fever?FEVER_MUL:1;
+  if(lane!==q.correct){ q.res='WRONG'; q.pts=0; G.W++; G.combo=0; setLevel(1,q); }
+  else if(ad<=WIN_D){
+    const r=ad<=WIN_P?'PERFECT':ad<=WIN_G?'GREAT':'GOOD';
+    q.res=r; q.pts=(PT_OK*q.level+(r==='PERFECT'?PT_P:r==='GREAT'?PT_G:PT_D))*mul;
+    G[r==='PERFECT'?'P':r==='GREAT'?'G':'D']++; G.correct++; G.combo++;
+    if(G.combo%LV_STEP===0&&G.level<LV_MAX) setLevel(G.level+1,q);
+    if(G.combo>G.maxCombo) G.maxCombo=G.combo;
+    if(G.combo%FEVER_COMBO===0 && !(q.bar+1>=G.feverStart&&q.bar+1<G.feverEnd)){ G.feverStart=q.bar+1; G.feverEnd=q.bar+1+FEVER_BARS; fx.push({k:'fever',t:performance.now()}); }
+  }else{ q.res='MISS'; q.pts=0; G.M++; G.combo=0; setLevel(1,q); }
+  G.score+=q.pts; G.lastJudge={q,t:performance.now()};
+  reconcileNext(q);
+  return q;
+}
+function checkMisses(st){
+  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;setLevel(1,q);G.lastJudge={q,t:performance.now()};reconcileNext(q); } }
+}
+function setLevel(lv,q){
+  if(lv===G.level) return;
+  G.lvFx={t:performance.now(),up:lv>G.level,lv}; G.level=lv; if(lv>G.maxLevel) G.maxLevel=lv;
+  G.lvHist.push({qi:q.bar-INTRO+1,lv});
+}
+function onLane(lane,perfMs){
+  if(lane<0||lane>2) return;
+  tapSound(lane); laneFlash[lane]=performance.now();
+  if(mode!=='play') return;
+  judgeAt(lane,songAt(perfMs));
+}
+
+/* ===== 進行 ===== */
+function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id));}
+function startGame(){
+  unlockAudio(); newGame();
+  mode='play'; show(null);
+  t0=ctx.currentTime+0.25; nextStep=0;
+  clearInterval(schedTimer); schedTimer=setInterval(scheduler,TICK_MS); scheduler();
+}
+function finishGame(){
+  mode='result'; clearInterval(schedTimer);
+  const $=id=>document.getElementById(id);
+  const total=NA+NB+NF;
+  $('rScore').textContent=G.score.toLocaleString();
+  $('rSub').textContent=`${total}問`;
+  $('rLv').textContent='Lv.'+G.maxAsked;   // v2.2：実際に出題された最高レベル
+  $('rAcc').textContent=Math.round(G.correct/total*100)+'%';
+  $('rMax').textContent=G.maxCombo;
+  $('rP').textContent=G.P;$('rG').textContent=G.G;$('rD').textContent=G.D;$('rM').textContent=G.M;$('rW').textContent=G.W;
+  $('rEL').textContent=`${G.early}／${G.late}`;
+  show('result');
+}
+
+/* ===== 描画 ===== */
+const cv=document.getElementById('cv'), g2=cv.getContext('2d');
+let W=0,H=0,DPR=1,SAFE_B=0, L={};
+function layout(){
+  DPR=Math.min(window.devicePixelRatio||1,3); W=window.innerWidth; H=window.innerHeight;
+  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  SAFE_B=document.getElementById('safe').getBoundingClientRect().height||0;
+  const mx=Math.max(8,W*0.03), lw=(W-mx*2)/3;
+  const hud=46, qTop=hud+8, qH=Math.max(120,H*0.20);
+  const fieldTop=qTop+qH+28, padH=Math.max(84,Math.min(130,H*0.14))+SAFE_B, lineY=H-padH;
+  L={mx,lw,hud,qTop,qH,fieldTop,lineY,padH,noteH:Math.max(46,Math.min(62,H*0.07))};
+}
+addEventListener('resize',layout); layout();
+function rr(x,y,w,h,r){g2.beginPath();g2.moveTo(x+r,y);g2.arcTo(x+w,y,x+w,y+h,r);g2.arcTo(x+w,y+h,x,y+h,r);g2.arcTo(x,y+h,x,y,r);g2.arcTo(x,y,x+w,y,r);g2.closePath();}
+function fitText(t,maxW,size,weight='800'){let s=size;do{g2.font=`${weight} ${s}px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif`;if(g2.measureText(t).width<=maxW)break;s-=1;}while(s>10);return s;}
+const SHOW_KEYS=matchMedia('(pointer:fine)').matches;
+const COL={P:'#ffd24a',G:'#45e0ff',D:'#5dffa8',M:'#ff5a6e'};
+const JTXT={PERFECT:['PERFECT',COL.P],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],MISS:['MISS',COL.M],WRONG:['×  ちがう',COL.M]};
+
+function draw(){
+  requestAnimationFrame(draw);
+  g2.setTransform(DPR,0,0,DPR,0,0);
+  const now=performance.now();
+  const st=(mode==='play'&&ctx)?songNow():-1;
+  if(mode==='play'&&st>BARS*BAR+1.0){ finishGame(); }
+  const bar=Math.floor(st/BAR), beatF=(st-bar*BAR)/BEAT, beat=Math.floor(beatF);
+  const fever=G&&mode==='play'&&bar>=G.feverStart&&bar<G.feverEnd;
+  // 背景
+  const bg=g2.createLinearGradient(0,0,0,H);
+  if(fever){bg.addColorStop(0,'#2a1d08');bg.addColorStop(1,'#120c18');}else{bg.addColorStop(0,'#111a36');bg.addColorStop(1,'#080b15');}
+  g2.fillStyle=bg; g2.fillRect(0,0,W,H);
+  if(mode!=='play'){ return; }
+  if(st>=0) checkMisses(st);
+  if(st>=0&&isQuestionBar(bar)){ ensureQuestion(bar); markPresented(bar); }
+  if(st>=-BAR) ensureQuestion(bar+1);  // 1小節前に予告
+  const {mx,lw,hud,qTop,qH,fieldTop,lineY,noteH}=L;
+  const pulse=st>=0?Math.max(0,1-(beatF-beat)*3):0;
+  // レーン
+  for(let i=0;i<3;i++){
+    const x=mx+lw*i;
+    const lg=g2.createLinearGradient(0,fieldTop,0,H);lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(1,fever?'rgba(255,210,74,.10)':'rgba(69,224,255,.07)');
+    g2.fillStyle=lg; g2.fillRect(x+2,fieldTop,lw-4,H-fieldTop);
+    const fl=Math.max(0,1-(now-laneFlash[i])/180);
+    if(fl>0){const hg=g2.createLinearGradient(0,lineY-160,0,H);hg.addColorStop(0,'rgba(255,255,255,0)');hg.addColorStop(1,`rgba(${fever?'255,210,74':'120,235,255'},${0.35*fl})`);g2.fillStyle=hg;g2.fillRect(x+2,lineY-160,lw-4,H-lineY+160);}
+  }
+  g2.strokeStyle='rgba(255,255,255,.07)';g2.lineWidth=1;
+  for(let i=1;i<3;i++){const x=mx+lw*i;g2.beginPath();g2.moveTo(x,fieldTop);g2.lineTo(x,H);g2.stroke();}
+  // 拍の線（ノーツと同じ速さで流れ、4拍目の線がラインに重なる瞬間＝答える瞬間）
+  { const tr=lineY-fieldTop, k0=Math.ceil(st/BEAT), k1=Math.floor((st+3*BEAT)/BEAT);
+    for(let k=k0;k<=k1;k++){ const y=lineY-(k*BEAT-st)/(3*BEAT)*tr; if(y<fieldTop+2) continue;
+      const b4=(k%4===3)&&isQuestionBar(Math.floor(k/4)); const a=Math.min(1,(y-fieldTop)/60);
+      g2.fillStyle=b4?`rgba(255,79,163,${0.30*a})`:`rgba(255,255,255,${0.06*a})`; g2.fillRect(mx+2,y-(b4?1:0.5),W-mx*2-4,b4?2:1);} }
+  // 判定ライン
+  const lc=fever?'255,210,74':'69,224,255';
+  g2.fillStyle=`rgba(${lc},${0.18+0.25*pulse})`; g2.fillRect(mx,lineY-6,W-mx*2,12);
+  g2.fillStyle=`rgba(${lc},1)`; g2.fillRect(mx,lineY-1.5,W-mx*2,3);
+  // レーン下部（タップ面）
+  for(let i=0;i<3;i++){const x=mx+lw*i, fl=Math.max(0,1-(now-laneFlash[i])/160);
+    rr(x+6,lineY+12,lw-12,H-lineY-20-SAFE_B,14); g2.fillStyle=`rgba(255,255,255,${0.04+0.16*fl})`; g2.fill();
+    g2.strokeStyle=`rgba(${lc},${0.25+0.5*fl})`; g2.lineWidth=1.5; g2.stroke();
+    if(SHOW_KEYS){g2.fillStyle='rgba(200,215,255,.45)'; g2.font='700 13px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle';
+    g2.fillText('DFJ'[i],x+lw/2,lineY+12+(H-lineY-20-SAFE_B)/2);}}
+  // ノーツ（現在の小節と直前の小節の余韻）
+  const travel=lineY-fieldTop;
+  for(const b of [bar-1,bar]){
+    const q=Q[b]; if(!q) continue;
+    const p=(st-b*BAR)/(3*BEAT);          // 0:小節頭（上端）→1:4拍目（ライン）
+    if(p<0) continue;
+    const after=st-q.target;               // 4拍目以降の経過
+    let y=fieldTop+p*travel - noteH/2;
+    let alpha=Math.min(1,p*4);
+    if(q.judged){ y=Math.min(y,lineY-noteH/2+Math.max(0,after)*40); alpha=Math.max(0,1-(after-0.05)/0.45); }
+    else if(after>0) y=lineY-noteH/2+after*travel/(3*BEAT);
+    if(alpha<=0) continue;
+    for(let i=0;i<3;i++){
+      const x=mx+lw*i+lw*0.06, w=lw*0.88;
+      let stroke=fever?'#ffd24a':'#45e0ff', fill='rgba(20,30,58,.94)', txt='#ffffff';
+      if(q.judged){
+        if(i===q.correct){stroke='#5dffa8';fill='rgba(30,90,64,.95)';}
+        else if(i===q.tapLane){stroke='#ff5a6e';fill='rgba(90,28,40,.95)';}
+        else {stroke='rgba(120,130,160,.5)';txt='rgba(255,255,255,.4)';}
+      }
+      g2.globalAlpha=alpha;
+      g2.shadowColor=stroke; g2.shadowBlur=q.judged&&i===q.correct?18:8;
+      rr(x,y,w,noteH,12); g2.fillStyle=fill; g2.fill(); g2.lineWidth=2.5; g2.strokeStyle=stroke; g2.stroke();
+      g2.shadowBlur=0;
+      const s=fitText(q.cands[i],w-14,Math.round(noteH*(q.cands[i].length<=4?0.58:0.44)));
+      g2.fillStyle=txt; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText(q.cands[i],x+w/2,y+noteH/2+1);
+      g2.globalAlpha=1;
+    }
+  }
+  // 判定表示
+  if(G.lastJudge){const a=(now-G.lastJudge.t)/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
+    const y=lineY-noteH-34-a*14; g2.globalAlpha=1-a*a;
+    const s=fitText(tx,W*0.8,34,'900'); g2.fillStyle=c; g2.textAlign='center'; g2.textBaseline='middle';
+    g2.shadowColor=c; g2.shadowBlur=14; g2.fillText(tx,W/2,y); g2.shadowBlur=0;
+    let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
+    if(q.noTap) sub='タップなし';
+    if(sub){g2.font='700 15px -apple-system,sans-serif';g2.fillStyle='rgba(255,255,255,.85)';g2.fillText(sub,W/2,y+28);}
+    g2.globalAlpha=1;}}
+  // HUD
+  const prog=Math.max(0,Math.min(1,st/(BARS*BAR)));
+  g2.fillStyle='rgba(255,255,255,.08)';g2.fillRect(0,0,W,3);g2.fillStyle=fever?'#ffd24a':'#45e0ff';g2.fillRect(0,0,W*prog,3);
+  g2.textBaseline='alphabetic';g2.textAlign='left';
+  g2.fillStyle='#8b96b8';g2.font='700 11px -apple-system,sans-serif';g2.fillText('SCORE',mx+4,22);
+  g2.fillStyle='#fff';g2.font='800 22px -apple-system,sans-serif';g2.fillText(G.score.toLocaleString(),mx+4,44);
+  g2.textAlign='right';g2.fillStyle='#8b96b8';g2.font='700 11px -apple-system,sans-serif';g2.fillText('COMBO',W-mx-4,22);
+  g2.fillStyle=G.combo>=FEVER_COMBO?'#ffd24a':'#fff';g2.font='800 22px -apple-system,sans-serif';g2.fillText(G.combo,W-mx-4,44);
+  const sec=sectionOf(Math.max(0,bar));
+  const cx=W/2, innerW=W-mx*2-24;
+  // 中央上段：問番号 or フィーバー
+  g2.textAlign='center'; g2.textBaseline='alphabetic';
+  if(fever){ g2.fillStyle='#ffd24a'; g2.font='900 12px -apple-system,sans-serif'; g2.fillText(`FEVER ×2  あと${G.feverEnd-bar}`,cx,20); }
+  else if(isQuestionBar(bar)){ g2.fillStyle='#8b96b8'; g2.font='700 12px -apple-system,sans-serif'; g2.fillText(`Q ${bar-INTRO+1}/40`,cx,20); }
+  // 中央下段：レベル（常時表示）。上がった瞬間＝拡大＋金色、落ちた瞬間＝赤＋揺れ
+  { const lf=G.lvFx, age=lf?(now-lf.t)/700:9, a=Math.max(0,1-age);
+    const lvCol=['#45e0ff','#45e0ff','#5dffa8','#a6ff5d','#ffe14a','#ffb347','#ff7a59','#ff4fa3','#c77dff'][G.level];
+    const sc=1+(lf&&lf.up?0.35*a:0), sh=(lf&&!lf.up&&a>0)?Math.sin(age*60)*6*a:0;
+    g2.save(); g2.translate(cx+sh,37); g2.scale(sc,sc);
+    rr(-40,-12,80,24,12); g2.fillStyle=(lf&&!lf.up&&a>0)?`rgba(255,90,110,${0.25+0.45*a})`:'rgba(255,255,255,.07)'; g2.fill();
+    g2.lineWidth=1.6; g2.strokeStyle=(lf&&!lf.up&&a>0)?'#ff5a6e':lvCol; g2.stroke();
+    if(lf&&lf.up&&a>0){g2.shadowColor=lvCol;g2.shadowBlur=18*a;}
+    g2.fillStyle=(lf&&!lf.up&&a>0)?'#ffd0d6':lvCol; g2.font='900 15px -apple-system,sans-serif'; g2.textBaseline='middle';
+    g2.fillText('Lv.'+G.level,0,1); g2.shadowBlur=0; g2.restore();
+  }
+  // 問題エリア
+  rr(mx,qTop,W-mx*2,qH,18); g2.fillStyle=fever?'rgba(60,44,10,.65)':'rgba(20,28,54,.75)'; g2.fill();
+  g2.strokeStyle=fever?'rgba(255,210,74,.55)':'rgba(69,224,255,.22)'; g2.lineWidth=1.5; g2.stroke();
+  const cq=isQuestionBar(bar)?Q[bar]:null, nq=Q[bar+1];
+  g2.textAlign='center'; g2.textBaseline='middle';
+  if(cq){
+    fitText(cq.text,innerW,Math.min(50,W*0.12),'900'); g2.fillStyle='#fff'; g2.fillText(cq.text,cx,qTop+qH*0.42);
+  }else if(sec==='intro'){
+    const n=INTRO-bar; fitText('READY',innerW,40,'900'); g2.fillStyle='#fff'; g2.fillText(n>1?'READY':'GO!',cx,qTop+qH*0.36);
+    g2.font='700 14px -apple-system,sans-serif'; g2.fillStyle='#8b96b8'; g2.fillText(`1問目まで ${n} 小節`,cx,qTop+qH*0.60);
+  }else if(sec==='outro'||sec==='end'){
+    fitText('FINISH',innerW,40,'900'); g2.fillStyle='#ffd24a'; g2.fillText('FINISH!',cx,qTop+qH*0.45);
+  }
+  // 予告（次の問題の式を小さく。レベルも添える）
+  if(nq){
+    g2.fillStyle='rgba(255,255,255,.07)'; rr(mx+10,qTop+qH-34,W-mx*2-20,26,8); g2.fill();
+    const t=`つぎ Lv.${nq.level}  `+nq.text.replace(/ ?は？$|すると？$|しきると？$/,'');
+    fitText(t,W-mx*2-36,15,'700'); g2.fillStyle='#b9c4e6'; g2.fillText(t,cx,qTop+qH-21);
+  }
+  // レベル変化のお知らせ（フィールド上部）
+  if(G.lvFx){ const a=(now-G.lvFx.t)/900; if(a<1){ const up=G.lvFx.up, t=up?`LEVEL UP!  Lv.${G.lvFx.lv}`:'Lv.1 にもどる';
+    g2.globalAlpha=1-a*a; fitText(t,innerW,up?26:22,'900'); g2.fillStyle=up?'#ffd24a':'#ff5a6e'; g2.shadowColor=g2.fillStyle; g2.shadowBlur=12;
+    g2.fillText(t,cx,fieldTop+28-a*10); g2.shadowBlur=0; g2.globalAlpha=1; } }
+  // 拍インジケータ（1〜3拍：考える／4拍：答える）
+  const by=qTop+qH+14, gap=Math.min(48,W*0.11);
+  for(let i=0;i<4;i++){const x=cx+(i-1.5)*gap, on=st>=0&&i===beat, ans=i===3&&isQuestionBar(bar);
+    g2.beginPath(); g2.arc(x,by,on?7:5,0,Math.PI*2);
+    g2.fillStyle=on?(ans?'#ff4fa3':(fever?'#ffd24a':'#45e0ff')):(i===3?'rgba(255,79,163,.35)':'rgba(255,255,255,.18)'); g2.fill();}
+}
+requestAnimationFrame(draw);
+
+/* ===== 入力 ===== */
+cv.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const lane=Math.floor((e.clientX-L.mx)/L.lw);
+  onLane(Math.max(0,Math.min(2,lane)),e.timeStamp||performance.now());
+},{passive:false});
+cv.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+addEventListener('keydown',e=>{
+  if(e.repeat) return;
+  if(mode==='calib'){ calTap(e.timeStamp||performance.now()); return; }
+  const k=e.key.toLowerCase(); const lane={d:0,f:1,j:2}[k];
+  if(lane!==undefined){ e.preventDefault(); onLane(lane,e.timeStamp||performance.now()); }
+});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+/* ===== 設定・キャリブレーション ===== */
+const $=id=>document.getElementById(id);
+function setOffset(v){offsetMs=Math.max(-300,Math.min(300,Math.round(v)));
+  try{localStorage.setItem(LS_KEY,String(offsetMs));}catch(e){}
+  const s=(offsetMs>0?'+':'')+offsetMs+' ms'; $('offVal').textContent=s; $('offRange').value=offsetMs; $('offInfo').textContent='補正 '+s;}
+setOffset(offsetMs);
+$('bStart').onclick=startGame;
+$('bSet').onclick=()=>{show('settings');};
+$('bSetBack').onclick=()=>show('title');
+$('offRange').oninput=e=>setOffset(+e.target.value);
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>setOffset(offsetMs+ +b.dataset.d));
+$('bRetry').onclick=startGame;
+$('bTitle').onclick=()=>{mode='title';show('title');};
+
+let cal=null;
+function calStart(){
+  unlockAudio(); mode='calib'; show('calib');
+  cal={t0:ctx.currentTime+0.4,next:0,taps:[],timer:null};
+  $('calCnt').textContent='0 / 8'; $('calMsg').innerHTML='&nbsp;';
+  cal.timer=setInterval(()=>{ while(cal&&cal.next<64&&cal.t0+cal.next*BEAT<ctx.currentTime+LOOKAHEAD){
+      const t=cal.t0+cal.next*BEAT; const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.setValueAtTime(cal.next%4===0?1500:1100,t);
+      env(g,t,0.001,0.25,0.04);o.connect(g);g.connect(comp);o.start(t);o.stop(t+0.08); cal.next++; } },TICK_MS);
+}
+function calTap(perfMs){
+  if(!cal) return; tapSoundCal();
+  const tt=audioTimeAt(perfMs)-cal.t0; const k=Math.round(tt/BEAT); if(k<2) return; // 最初の2拍は聞くだけ
+  const d=tt-k*BEAT; if(Math.abs(d)>0.3) return;
+  cal.taps.push(d); $('calCnt').textContent=`${cal.taps.length} / 8`;
+  if(cal.taps.length>=8){
+    const arr=[...cal.taps].sort((a,b)=>a-b).slice(1,7); // 最大・最小を除いた平均
+    const mean=arr.reduce((a,b)=>a+b,0)/arr.length*1000;
+    setOffset(mean); calStop();
+    $('calMsg').textContent=`平均ズレ ${(mean>0?'+':'')+Math.round(mean)} ms → 補正 ${(offsetMs>0?'+':'')+offsetMs} ms を保存しました`;
+    $('calCnt').textContent='完了';
+  }
+}
+function tapSoundCal(){ if(ctx) noise(ctx.currentTime,0.03,0.2,'highpass',4000,0.7,comp); $('calTap').classList.add('hit'); setTimeout(()=>$('calTap').classList.remove('hit'),80); }
+function calStop(){ if(cal){clearInterval(cal.timer);} cal=null; }
+$('bCal').onclick=calStart;
+$('calTap').addEventListener('pointerdown',e=>{e.preventDefault();calTap(e.timeStamp||performance.now());});
+$('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
+
+/* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
+window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,
+  consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D}};
+</script>
+</body>
+</html>
