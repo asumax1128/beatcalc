@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3</title>
+<title>BEAT×CALC v3.1</title>
 <style>
 :root{--bg:#0a0e1a;--ink:#eef3ff;--dim:#8b96b8;--cy:#45e0ff;--mg:#ff4fa3;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#141b2e;--line:#26304d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -49,7 +49,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3</div>
+ <div class="ver">BEAT×CALC v3.1</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -199,7 +199,7 @@ function lv7(){ // 分数のかけ算（答えは既約分数）
     if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
     const n=a*c,D=b*d,g=gcd(n,D),rn=n/g,rd=D/g;
     const pool=[frac(a*d,b*c,'わり算と混同（逆数をかけた）'),frac(a*d+b*c,D,'たし算と混同'),frac(n,b+d,'分母を足した')];
-    if(g>1) pool.push(str(`${n}/${D}`,'約分忘れ'));
+    pool.push(frac(a+c,b+d,'分子どうし・分母どうしを足した'),frac(n,Math.max(b,d),'分母をかけ忘れ'));   // v3.1：未約分の同値は誤答にしない
     if(rn+1<rd) pool.push(frac(rn+1,rd,'±1（分子）'));
     if(rn>1) pool.push(frac(rn-1,rd,'±1（分子）'));
     return {q:`${a}/${b}×${c}/${d} は？`,a:frac(n,D),pool};
@@ -214,7 +214,7 @@ function lv8(){ // 分数の足し算・引き算（同分母、または一方�
     const n=sub?A-C:A+C, g=gcd(n,L), rn=n/g, rd=L/g;
     const pool=[sub?frac(a-c,b-d,'分母どうしも引いた'):frac(a+c,b+d,'分母どうしも足した')];
     if(b!==d) pool.push(frac(sub?a-c:a+c,L,'通分で分子をそろえ忘れ'));
-    if(g>1) pool.push(str(`${n}/${L}`,'約分忘れ'));
+    // v3.1：未約分の同値（約分忘れ）は誤答にしない（問題文が約分を求めていないため）
     pool.push(frac(sub?A+C:A-C,L,sub?'たし算と取り違え':'ひき算と取り違え'));
     pool.push(frac(rn+1,rd,'±1（分子）')); if(rn>1) pool.push(frac(rn-1,rd,'±1（分子）'));
     return {q:`${a}/${b}${sub?M:'+'}${c}/${d} は？`,a:frac(n,L),pool:pool.filter(o=>o&&o.v!==0)};
@@ -344,6 +344,7 @@ function pickWrongs(g){
   for(const o of g.pool){ if(!o||seen.has(o.k)) continue;
     if(o.v!==undefined&&(!isFinite(o.v)||(o.v<0&&g.a.v>=0&&!g.neg&&!/符号/.test(o.w)))) continue;
     if(o.s===g.a.s) continue;
+    if(o.v!==undefined&&g.a.v!==undefined&&Math.abs(o.v-g.a.v)<1e-9) continue;   // 値が正解と等しい候補は誤答にしない
     seen.add(o.k); pool.push(o); }
   const isPM=o=>/^±/.test(o.w);
   const st=shuffle(pool.filter(o=>!isPM(o))), pm=shuffle(pool.filter(isPM));
