@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3.2</title>
+<title>BEAT×CALC v3.3</title>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0e1a;--ink:#eef3ff;--dim:#8b96b8;--cy:#45e0ff;--mg:#ff4fa3;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#141b2e;--line:#26304d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -40,16 +42,14 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 .cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--dim)}
 .cell b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .cell.w{grid-column:span 2}
-/* v3.2：分数・√を含む問題文と候補は DOM（HTML＋MathML）で canvas の上に重ねる */
+/* v3.3：数式を含む問題文と候補は DOM（HTML＋KaTeX）で canvas の上に重ねる */
 #ov{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;overflow:hidden}
 #ov.on{display:block}
 #qbox,.chip{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.1;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
 #qbox{font-weight:900}
 .chip{font-weight:800;will-change:transform,opacity}
 .mx>span{display:inline-block}
-.mx math{font-family:inherit;font-weight:inherit;font-size:1em}
-.mx mfrac{padding:0 .08em}
-.mx mo{padding:0 .08em}
+.mx .katex{color:inherit}
 .p{color:var(--gd)!important}.g{color:var(--cy)!important}.d{color:var(--ok)!important}.m{color:var(--ng)!important}
 </style>
 </head>
@@ -60,7 +60,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3.2</div>
+ <div class="ver">BEAT×CALC v3.3</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -349,40 +349,51 @@ function lv20(){ // log（底 2, 3, 5, 10）
 }
 const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8,lv9,lv10,lv11,lv12,lv13,lv14,lv15,lv16,lv17,lv18,lv19,lv20];
 
-/* ===== 分数・√の表示：MathML への変換層（ここ1か所だけ。生成関数は表示文字列のまま） ===== */
-// 「数字・√・/・× ÷ + −・.」の連なりのうち分数（/）か √ を含むものを1つの <math> にする（分数は <mfrac>、√ は <msqrt>）。それ以外の文字はそのまま。
-const MATH_RUN=/[0-9√\/×÷+−.]*[\/√][0-9√\/×÷+−.]*/g;
+/* ===== 数式の表示：文字列 → TeX → KaTeX の変換層（ここ1か所だけ。生成関数は表示文字列のまま） ===== */
+// 文字列を「数式セグメント」と地の文（日本語など）に分け、数式セグメントだけを KaTeX でインライン表示する。
+// 数式セグメント＝下の文字の連なりのうち、演算子・変数・分数・√・指数・log・三角比などを含むもの。
+//   整数・小数だけ（例：−3、2.5）や単位つきの量（例：2.4L、20%）は数式とみなさず、通常の文字のまま。
+const TEX_RUN=/[0-9A-Za-z√\/×÷+−=.,()²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉°% ]+/g;
+const TEX_TRIG=/[\/√²³⁴⁵⁶⁷⁸⁹₀-₉°×÷+=()xy]|−|sin|cos|tan|log/;
+const SUPD={'²':2,'³':3,'⁴':4,'⁵':5,'⁶':6,'⁷':7,'⁸':8,'⁹':9}, SUBD={'₀':0,'₁':1,'₂':2,'₃':3,'₄':4,'₅':5,'₆':6,'₇':7,'₈':8,'₉':9};
+const TEX_BOLD=true;   // 数式を太字（\boldsymbol）で組む。ゲーム画面での視認性のため（v3.2 までの太字表示に合わせる）
 const escH=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-function mAtom(t){ // "35" "0.5" "√3" "2√3" → MathML。ほかの形は null
-  let m=t.match(/^\d+(?:\.\d+)?$/); if(m) return `<mn>${t}</mn>`;
-  m=t.match(/^(\d*)√(\d+)$/); if(!m) return null;
-  const r=`<msqrt><mn>${m[2]}</mn></msqrt>`; return m[1]?`<mrow><mn>${m[1]}</mn>${r}</mrow>`:r;
+const texAtom=a=>a.replace(/(\d*)√(\d+)/,'$1\\sqrt{$2}');      // "2√3" → 2\sqrt{3}
+// 数式セグメント（前後の空白は除いたもの）→ TeX。変換できない形は例外にする
+function toTeX(r){
+  let t=r;
+  t=t.replace(/log([₀-₉]+)/g,(m,d)=>'\\log_{'+[...d].map(c=>SUBD[c]).join('')+'}');   // log₂8 → \log_{2}8
+  t=t.replace(/(sin|cos|tan)/g,'\\$1 ');                                             // sin30° → \sin 30^{\circ}
+  t=t.replace(/°/g,'^{\\circ}');
+  t=t.replace(/(\d*√\d+|\d+(?:\.\d+)?)\/(\d*√\d+|\d+(?:\.\d+)?)/g,(m,x,y)=>`\\dfrac{${texAtom(x)}}{${texAtom(y)}}`);   // 分数（分子・分母に√も可）
+  if(t.includes('/')) throw new Error('分数の形を変換できない: '+r);
+  t=t.replace(/(\d*)√(\d+)/g,'$1\\sqrt{$2}');                                       // √n、a√b
+  if(t.includes('√')) throw new Error('√ の形を変換できない: '+r);
+  t=t.replace(/[²³⁴⁵⁶⁷⁸⁹]+/g,m=>'^{'+[...m].map(c=>SUPD[c]).join('')+'}');           // x² → x^{2}
+  if(/[₀-₉]/.test(t)) throw new Error('下付き文字を変換できない: '+r);
+  t=t.replace(/×/g,'\\times ').replace(/÷/g,'\\div ').replace(/−/g,'-').replace(/%/g,'\\%').replace(/,\s*/g,',\\ ');
+  return t;
 }
-function mRun(run){ // 数式の連なり → <math> の中身。分数は「原子 / 原子」だけを <mfrac>（子は必ず <mrow> 2つ）にする
-  const T=run.match(/\d*√\d+|\d+(?:\.\d+)?|[\/×÷+−]/g); if(!T||T.join('')!==run) return null;
-  let out='';
-  for(let i=0;i<T.length;i++){ const t=T[i];
-    if('×÷+−'.includes(t)){ out+=`<mo>${t}</mo>`; continue; }
-    const a=mAtom(t); if(!a) return null;                      // 先頭や連続の / などはここで不可
-    if(T[i+1]==='/'){ const d=T[i+2]!==undefined?mAtom(T[i+2]):null; if(!d) return null;
-      out+=`<mfrac displaystyle="true"><mrow>${a}</mrow><mrow>${d}</mrow></mfrac>`; i+=2; }
-    else out+=a;
-  }
-  return out;
-}
-const MCACHE=new Map(), mathFail=[];
-function mathHTML(s){ // → {math:true/false, html}。分数も √ も無ければ math:false（従来どおり canvas の文字列表示）
-  if(MCACHE.has(s)) return MCACHE.get(s);
+const TCACHE=new Map(), texFail=[];
+function texHTML(s){ // → {math:true/false, html}。数式セグメントが無ければ math:false（従来どおり canvas の文字列表示）
+  if(TCACHE.has(s)) return TCACHE.get(s);
   let r={math:false,html:escH(s)};
-  if(/[\/√]/.test(s)){ let ok=true,html='',last=0;
-    s.replace(MATH_RUN,(run,pos)=>{ const m=mRun(run); if(m===null) ok=false;
-      else { html+=escH(s.slice(last,pos))+`<math displaystyle="true"><mrow>${m}</mrow></math>`; last=pos+run.length; } return run; });
-    if(ok){ html+=escH(s.slice(last)); r={math:true,html}; } else mathFail.push(s); }   // 変換できない形は文字列表示に戻す
-  MCACHE.set(s,r); return r;
+  try{
+    let html='',last=0,any=false;
+    for(const m of s.matchAll(TEX_RUN)){
+      const run=m[0], core=run.trim(); if(!core) continue;
+      if(!TEX_TRIG.test(core)||/^−?\d+(\.\d+)?$/.test(core)) continue;   // 数式でない連なりは地の文のまま
+      const lead=run.length-run.trimStart().length, pos=m.index+lead, tex=toTeX(core);
+      html+=escH(s.slice(last,pos))+katex.renderToString(TEX_BOLD?`\\boldsymbol{${tex}}`:tex,{throwOnError:true,output:'html'});
+      last=pos+core.length; any=true;
+    }
+    if(any){ html+=escH(s.slice(last)); r={math:true,html}; }
+  }catch(e){ texFail.push({s,err:String(e.message||e)}); }   // KaTeX のパースエラー・変換できない形：生の文字列表示に戻し、件数を数える
+  TCACHE.set(s,r); return r;
 }
-// 問題ごとの表示経路：t=問題文を DOM で、c=候補3つを DOM で（1つでも数式（分数・√）を含めば3つとも DOM で揃える）
-// f=候補に分数がある（縦分数のためノーツを高くする）
-function qMath(q){ if(!q.mx) q.mx={t:mathHTML(q.text).math,c:q.cands.some(c=>mathHTML(c).math),f:q.cands.some(c=>c.includes('/'))}; return q.mx; }
+// 問題ごとの表示経路：t=問題文を DOM（KaTeX）で、c=候補3つを DOM で（1つでも数式を含めば3つとも DOM で揃える）
+// f=候補に分数がある（縦分数のためノーツを高くする）。生成時に1回だけ作り、以後は使い回す
+function qMath(q){ if(!q.mx) q.mx={t:texHTML(q.text).math,c:q.cands.some(c=>texHTML(c).math),f:q.cands.some(c=>c.includes('/'))}; return q.mx; }
 
 // 誤答2つを選ぶ：重複なし・正解と同じキーなし。構造的な間違いを優先し、±1だけの組は避ける
 function pickWrongs(g){
@@ -415,9 +426,9 @@ function genQuestion(bar,level){
     const q={bar,level,text:g.q,cands:cs.map(c=>c.s),correct:cs.indexOf(g.a),why:wr.map(o=>o.w),
       target:targetOf(bar),judged:false,res:null,tapLane:-1,delta:0,pts:0};
     if(asked&&asked.has(q.text)){ dup=q; continue; }   // 出題済み → 作り直し
-    return q;
+    qMath(q); return q;   // 数式の表示（KaTeX）は生成時に1回だけ作る
   }
-  if(dup){ dup.dupFallback=true; if(G) G.dupFallbacks.push({bar,level,text:dup.text}); return dup; } // 上限到達：重複を許して出す
+  if(dup){ qMath(dup); dup.dupFallback=true; if(G) G.dupFallbacks.push({bar,level,text:dup.text}); return dup; } // 上限到達：重複を許して出す
   throw new Error('genQuestion failed Lv'+level);
 }
 // 小節の頭で「出題された」とみなして登録（予告だけで差し替えられた問題は登録しない）
@@ -621,16 +632,23 @@ function ovReset(){ chipQ[0]=chipQ[1]=null; qbQ=null; }
 // 中身を入れて、枠（maxW×maxH）に収まるまで文字を小さくする
 function fitEl(el,html,maxW,maxH,size,min){ el.innerHTML='<span>'+html+'</span>'; const sp=el.firstChild; let s=Math.round(size);
   for(;;){ el.style.fontSize=s+'px'; const r=sp.getBoundingClientRect(); if((r.width<=maxW&&r.height<=maxH)||s<=min) break; s--; } return s; }
+// 候補チップ1つの中身と文字サイズ。分数は上下に余白を取る。分数でない候補は余白を詰めて従来の文字サイズに近づける
+function chipFill(e,c,w,h){ const m=texHTML(c), fr=c.includes('/'); e.style.width=w+'px'; e.style.height=h+'px';
+  return e.dataset.fs=fitEl(e,m.html,w-(fr?14:6),h-(fr?14:4),fr?h*0.5:L.noteH*(c.length<=4?0.58:0.44),10); }
+// 問題文の枠の中身と文字サイズ
+function qboxFill(text,innerW,bh){ return QB.dataset.fs=fitEl(QB,texHTML(text).html,innerW,bh,Math.min(50,W*0.12),14); }
 function ovChips(slot,q,x,y,w,h,alpha,txts){
   const row=CH[slot];
   if(chipQ[slot]!==q){ chipQ[slot]=q;
-    q.cands.forEach((c,i)=>{ const e=row[i], m=mathHTML(c); e.style.width=w+'px'; e.style.height=h+'px';
-      const fr=c.includes('/');   // 分数は上下に余白を取る。分数でない候補（√ を含む）は余白を詰めて従来の文字サイズに近づける
-      e.dataset.fs=fitEl(e,m.html,w-(fr?14:6),h-(fr?14:4),fr?h*0.5:L.noteH*(c.length<=4?0.58:0.44),10); }); }
+    q.cands.forEach((c,i)=>chipFill(row[i],c,w,h)); }
   for(let i=0;i<3;i++){ const e=row[i]; e.style.transform=`translate(${x[i]}px,${y}px)`; e.style.opacity=alpha; e.style.color=txts[i]; }
 }
 function ovHideChips(slot){ if(chipQ[slot]===undefined) return; for(const e of CH[slot]) e.style.opacity=0; chipQ[slot]=undefined; }
 addEventListener('resize',layout); layout();
+// KaTeX のフォントを先に読み込ませ、読み込み後は文字サイズを測り直す（読み込み前の寸法で合わせたままにしない）
+{ const w=document.createElement('div'); w.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';
+  w.innerHTML=texHTML('2/3×√5+x²=(y−1), log₂8 sin30° 4÷2').html; document.body.appendChild(w);
+  if(document.fonts){ document.fonts.addEventListener('loadingdone',ovReset); document.fonts.ready.then(ovReset); } }
 function rr(x,y,w,h,r){g2.beginPath();g2.moveTo(x+r,y);g2.arcTo(x+w,y,x+w,y+h,r);g2.arcTo(x+w,y+h,x,y+h,r);g2.arcTo(x,y+h,x,y,r);g2.arcTo(x,y,x+w,y,r);g2.closePath();}
 function fitText(t,maxW,size,weight='800'){let s=size;do{g2.font=`${weight} ${s}px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif`;if(g2.measureText(t).width<=maxW)break;s-=1;}while(s>10);return s;}
 const SHOW_KEYS=matchMedia('(pointer:fine)').matches;
@@ -757,11 +775,11 @@ function draw(){
   const cq=isQuestionBar(bar)?Q[bar]:null;
   g2.textAlign='center'; g2.textBaseline='middle';
   const qDom=!!(cq&&qMath(cq).t);
-  if(qDom){ // 分数を含む問題文：DOM（MathML）。問題エリアいっぱいの枠に収める
+  if(qDom){ // 数式を含む問題文：DOM（KaTeX）。問題エリアいっぱいの枠に収める
     const bh=qH-6;
     QB.style.display='flex';
     if(qbQ!==cq){ qbQ=cq; QB.style.width=innerW+'px'; QB.style.height=bh+'px'; QB.style.transform=`translate(${cx-innerW/2}px,${qTop+3}px)`;
-      QB.dataset.fs=fitEl(QB,mathHTML(cq.text).html,innerW,bh,Math.min(50,W*0.12),14); }
+      qboxFill(cq.text,innerW,bh); }
   }else{ QB.style.display='none'; qbQ=null; }
   if(cq){
     if(!qDom){ fitText(cq.text,innerW,Math.min(50,W*0.12),'900'); g2.fillStyle='#fff'; g2.fillText(cq.text,cx,qTop+qH*0.5); }
@@ -843,7 +861,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,mathHTML,mathFail,get L(){return L;},
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
 </body>
