@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC 試作 v2.2</title>
+<title>BEAT×CALC v3</title>
 <style>
 :root{--bg:#0a0e1a;--ink:#eef3ff;--dim:#8b96b8;--cy:#45e0ff;--mg:#ff4fa3;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#141b2e;--line:#26304d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -49,8 +49,8 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC 試作 v2.2</div>
- <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>5コンボごとにレベルUP、ミスで Lv.1 へ。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
+ <div class="ver">BEAT×CALC v3</div>
+ <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
  <div class="foot" id="offInfo">補正 0 ms</div>
@@ -83,6 +83,8 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
  <div class="score" id="rScore">0</div>
  <div class="note" id="rSub"></div>
  <div class="grid">
+  <div class="cell">基本点<b id="rBase">0</b></div>
+  <div class="cell">FEVER分<b id="rFev">0</b></div>
   <div class="cell">正解率<b id="rAcc">0%</b></div>
   <div class="cell">最大コンボ<b id="rMax">0</b></div>
   <div class="cell"><span class="p">Perfect</span><b id="rP">0</b></div>
@@ -102,9 +104,9 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 /* ===== 定数（設計書どおり） ===== */
 const BPM=128, BEAT=60/BPM, BAR=BEAT*4, S16=BEAT/4;
 const BARS=48, INTRO=4, NA=16, NB=16, NF=8, OUTRO=4;        // 4+16+16+8+4=48
-const WIN_P=0.080, WIN_G=0.160, WIN_D=0.260;               // 判定窓（秒）
+const WIN_P=0.050, WIN_G=0.130, WIN_D=0.230;               // 判定窓（秒）
 const ACCEPT=0.400;                                         // この範囲のタップは「その問への回答」とみなす（窓外はMiss）
-const PT_OK=700, PT_P=300, PT_G=200, PT_D=100;
+const PT_P=100, PT_G=60, PT_D=30;                           // 判定点。1問の得点＝レベル×判定点（誤答・Missは0）
 const FEVER_COMBO=16, FEVER_BARS=8, FEVER_MUL=2;
 const LOOKAHEAD=0.12, TICK_MS=25;
 const LS_KEY='beatcalc_offset_ms';
@@ -135,23 +137,24 @@ function isQuestionBar(bar){const s=sectionOf(bar);return s==='A'||s==='B'||s===
 function qIndexOf(bar){return bar-INTRO;} // 0..39
 function targetOf(bar){return bar*BAR+3*BEAT;} // 4拍目（曲頭からの秒）
 
-/* ===== 乱数・出題（v2：コンボ連動の難易度階段 Lv1〜Lv8） ===== */
+/* ===== 乱数・出題（v3：コンボ連動の難易度階段 Lv1〜Lv20） ===== */
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const M='−';
-const LV_MAX=8, LV_STEP=5;   // 正解でコンボが5の倍数に達するたびに+1（上限8）。間違えたらLv1
+const LV_MAX=20, LV_STEP=2, LV_DROP=3;   // 正解でコンボが2の倍数に達するたびに+1（上限20）。誤答・Missで3下げる（下限1）
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;};
-const lcm=(a,b)=>a/gcd(a,b)*b;
 // 表示用の数（負号は全角マイナス、浮動小数の誤差を丸める）
 const N=n=>{const r=Math.round(n*1000)/1000;return (r<0?M:'')+String(Math.abs(r));};
 // 候補：s=表示、k=重複判定キー、w=どんな間違いか、v=数値（数値の候補のみ）
 const num=(v,w)=>({s:N(v),k:'n:'+Math.round(v*1e6),w,v});
+const xnum=(v,w)=>({s:'x='+N(v),k:'n:'+Math.round(v*1e6),w,v});
 const frac=(p,q,w)=>{ if(q===0) return null; if(q<0){p=-p;q=-q;} const g=gcd(p,q)||1; p/=g;q/=g;
   return {s:q===1?N(p):(p<0?M:'')+Math.abs(p)+'/'+q, k:'n:'+Math.round(p/q*1e6), w, v:p/q}; };
 const str=(s,w,k)=>({s,k:k||('s:'+s),w});
-const SUP={2:'²',3:'³',4:'⁴',5:'⁵',6:'⁶'}, SUB={2:'₂',3:'₃',5:'₅',10:'₁₀'};
+const SUP={2:'²',3:'³',4:'⁴',5:'⁵',6:'⁶',7:'⁷',8:'⁸',9:'⁹'}, SUB={2:'₂',3:'₃',5:'₅',10:'₁₀'};
 const sg=n=>(n<0?M+(-n):'+'+n);              // 符号つき定数項
+const nz=(lo,hi)=>{let x;do{x=rnd(lo,hi);}while(x===0);return x;};   // 0以外の整数
 function poly(b,c){ // x² + bx + c の表示
   let s='x²'; if(b===1)s+='+x'; else if(b===-1)s+=M+'x'; else if(b!==0)s+=sg(b)+'x';
   if(c!==0)s+=sg(c); return s; }
@@ -160,98 +163,138 @@ const fKey=(p,q)=>'f:'+[p,q].sort((x,y)=>x-y).join(',');
 function rootsStr(r1,r2){ const [a,b]=[r1,r2].sort((x,y)=>x-y); return a===b?`x=${N(a)}`:`x=${N(a)}, ${N(b)}`; }
 const rKey=(r1,r2)=>'r:'+[r1,r2].sort((x,y)=>x-y).join(',');
 
-/* --- 各レベルの生成器：{q:問題文, a:正解候補, pool:誤答候補（ありがちな間違い）} --- */
-function lv1(){ // 1桁の足し算・引き算
-  let a=rnd(1,9),b=rnd(1,9); while(a===b) b=rnd(1,9);
-  if(Math.random()<0.5){const v=a+b;
-    return {q:`${a}+${b} は？`,a:num(v),pool:[num(v+1,'±1'),num(v-1,'±1'),num(v-10,'繰り上がり忘れ'),num(Math.abs(a-b),'たし算とひき算の取り違え'),num(v+10,'桁違い')]};}
-  const x=Math.max(a,b),y=Math.min(a,b),v=x-y;
-  return {q:`${x}${M}${y} は？`,a:num(v),pool:[num(v+1,'±1'),num(v-1,'±1'),num(x+y,'たし算とひき算の取り違え'),num(v+10,'桁違い')]};
+/* --- 各レベルの生成器：{q:問題文, a:正解候補, pool:誤答候補（ありがちな間違い）, neg:負の誤答も可} --- */
+function lv1(){ // 1桁の足し算
+  const a=rnd(1,9),b=rnd(1,9),v=a+b;
+  return {q:`${a}+${b} は？`,a:num(v),pool:[v>=10?num(v-10,'繰り上がり忘れ'):num(v+10,'桁違い'),num(Math.abs(a-b),'ひき算と取り違え'),num(a*b,'かけ算と取り違え'),num(v+1,'±1'),num(v-1,'±1')]};
 }
-function lv2(){ // 2桁の足し算・引き算、九九
-  const k=pick(['add','sub','mul']);
-  if(k==='add'){const a=rnd(12,79),b=rnd(12,89-a+9),v=a+b, nc=(Math.floor(a/10)+Math.floor(b/10))*10+((a+b)%10);
-    return {q:`${a}+${b} は？`,a:num(v),pool:[num(nc,'繰り上がり忘れ'),num(v+10,'桁違い(±10)'),num(v-10,'桁違い(±10)'),num(v+1,'±1'),num(v-1,'±1')]};}
-  if(k==='sub'){const a=rnd(31,98),b=rnd(12,a-10),v=a-b,
-      dd=Math.abs(Math.floor(a/10)-Math.floor(b/10))*10+Math.abs(a%10-b%10);
-    return {q:`${a}${M}${b} は？`,a:num(v),pool:[num(dd,'大きい方から引いた(繰り下がり忘れ)'),num(v+10,'桁違い(±10)'),num(v-10,'桁違い(±10)'),num(v+1,'±1'),num(v-1,'±1')]};}
+function lv2(){ // 1桁の引き算（答えが負にならない形）
+  const x=rnd(2,9),y=rnd(1,x-1),v=x-y;
+  return {q:`${x}${M}${y} は？`,a:num(v),pool:[num(x+y,'たし算と取り違え'),num(x,'引き忘れ'),num(v+1,'±1'),num(v-1,'±1'),num(v+2,'±2')]};
+}
+function lv3(){ // 1桁の掛け算（九九）
   const a=rnd(2,9),b=rnd(2,9),v=a*b;
-  return {q:`${a}×${b} は？`,a:num(v),pool:[num(a*(b+1),'九九の隣の段'),num(a*(b-1),'九九の隣の段'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'桁違い(±10)')]};
+  return {q:`${a}×${b} は？`,a:num(v),pool:[num(a*(b+1),'九九の隣の段'),num(a*(b-1),'九九の隣の段'),num((a+1)*b,'九九の隣の段'),num(a+b,'たし算と取り違え'),num(v+1,'±1'),num(v-1,'±1')]};
 }
-function lv3(){ // 割り算（九九の逆）、2手の計算
-  if(Math.random()<0.35){const q=rnd(2,9),b=rnd(2,9);
-    return {q:`${q*b}÷${b} は？`,a:num(q),pool:[num(q+1,'±1'),num(q-1,'±1'),num(b,'割る数と取り違え'),num(q*b-b,'引き算と混同'),num(q+10,'桁違い')]};}
-  for(let t=0;t<50;t++){
-    const k=pick(['mulsub','muladd','addmul','submul','divadd','divsub']); let q,v,pool;
-    if(k==='mulsub'){const a=rnd(3,9),b=rnd(4,9),c=rnd(2,b-1);v=a*b-c;q=`${a}×${b}${M}${c}`;pool=[num(a*(b-c),'演算順序'),num(a*b+c,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
-    else if(k==='muladd'){const a=rnd(3,9),b=rnd(3,9),c=rnd(2,9);v=a*b+c;q=`${a}×${b}+${c}`;pool=[num(a*(b+c),'演算順序'),num(a*b-c,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v-10,'±10')];}
-    else if(k==='addmul'){const a=rnd(2,9),b=rnd(3,9),c=rnd(3,9);v=a+b*c;q=`${a}+${b}×${c}`;pool=[num((a+b)*c,'演算順序'),num(b*c-a,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
-    else if(k==='submul'){const b=rnd(2,6),c=rnd(3,9),a=b*c+rnd(4,30);v=a-b*c;q=`${a}${M}${b}×${c}`;pool=[num((a-b)*c,'演算順序'),num(a+b*c,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
-    else if(k==='divadd'){const e=rnd(2,9),r=rnd(3,9),f=rnd(2,19);v=r+f;q=`${e*r}÷${e}+${f}`;pool=[num(r-f,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];
-      if((e*r)%(e+f)===0) pool.unshift(num((e*r)/(e+f),'演算順序'));}
-    else {const e=rnd(2,9),r=rnd(6,12),f=rnd(2,r-1);v=r-f;q=`${e*r}÷${e}${M}${f}`;pool=[num(r+f,'符号'),num(v+1,'±1'),num(v-1,'±1'),num(v+10,'±10')];}
-    if(v>0) return {q:q+' は？',a:num(v),pool};
-  }
-  return lv2();
+function lv4(){ // 1桁の割り算（九九の逆、割り切れる形のみ）
+  const q=rnd(2,9),b=rnd(2,9),n=q*b;
+  return {q:`${n}÷${b} は？`,a:num(q),pool:[num(b,'割る数と取り違え'),num(n-b,'ひき算と取り違え'),num(n*b,'かけ算と取り違え'),num(q+1,'±1（九九の隣）'),num(q-1,'±1（九九の隣）')]};
 }
-function lv4(){ // 小数・分数の足し算・引き算、約分
-  const k=pick(['dadd','dsub','fadd','fsub','red','red']);
-  const dec=(t,w)=>num(t/10,w); // t：0.1単位の整数
-  const ds=t=>N(t/10);
-  const nz=(lo,hi)=>{let x;do{x=rnd(lo,hi);}while(x%10===0);return x;}; // 小数第1位が0にならない数
-  if(k==='dadd'){const a=nz(11,59),b=nz(11,49),v=a+b, carry=(a%10+b%10)>=10;
-    return {q:`${ds(a)}+${ds(b)} は？`,a:dec(v),pool:[carry?dec(v-10,'繰り上がり忘れ'):dec(v+10,'1違い'),dec(v+1,'0.1違い'),dec(v-1,'0.1違い'),num(v,'小数点の付け忘れ'),dec(v*10,'小数点の位置ずれ')]};}
-  if(k==='dsub'){const a=nz(31,98),b=nz(11,a-11),v=a-b, borrow=(a%10)<(b%10);
-    return {q:`${ds(a)}${M}${ds(b)} は？`,a:dec(v),pool:[borrow?dec(v+10,'繰り下がり忘れ'):dec(v-10,'1違い'),dec(v+1,'0.1違い'),dec(v-1,'0.1違い'),num(v,'小数点の付け忘れ')]};}
-  const DEN=[2,3,4,5,6,8];
-  if(k==='fadd'||k==='fsub'){
-    for(let t=0;t<50;t++){const b=pick(DEN),d=pick(DEN); if(b===d) continue;
-      const a=rnd(1,b-1),c=rnd(1,d-1); if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
-      const L=lcm(b,d);
-      if(k==='fadd'){const n=a*d+c*b, D=b*d;
-        return {q:`${a}/${b}+${c}/${d} は？`,a:frac(n,D),pool:[frac(a+c,b+d,'分母どうしも足した'),frac(a+c,L,'通分で分子をそろえ忘れ'),frac(a*c,b*d,'かけ算と混同'),frac(n+1,D,'分子の計算ミス'),frac(n-1,D,'分子の計算ミス')].filter(Boolean)};}
-      if(a*d<=c*b) continue; const n=a*d-c*b, D=b*d;
-      return {q:`${a}/${b}${M}${c}/${d} は？`,a:frac(n,D),pool:[frac(a-c,b-d,'分母どうしも引いた'),frac(a-c,L,'通分で分子をそろえ忘れ'),frac(n+1,D,'分子の計算ミス'),frac(n-1,D,'分子の計算ミス'),frac(a*d+c*b,D,'たし算と混同')].filter(Boolean)};
-    }
+function lv5(){ // 2桁の足し算・引き算
+  if(Math.random()<0.5){const a=rnd(12,79),b=rnd(12,98-a),v=a+b, nc=(Math.floor(a/10)+Math.floor(b/10))*10+((a+b)%10);
+    return {q:`${a}+${b} は？`,a:num(v),pool:[num(nc,'繰り上がり忘れ'),num(v+10,'桁違い(10)'),num(v-10,'桁違い(10)'),num(a-b,'ひき算と取り違え'),num(v+1,'±1'),num(v-1,'±1')]};}
+  const a=rnd(31,98),b=rnd(12,a-10),v=a-b, dd=Math.abs(Math.floor(a/10)-Math.floor(b/10))*10+Math.abs(a%10-b%10);
+  return {q:`${a}${M}${b} は？`,a:num(v),pool:[num(dd,'大きい方から引いた(繰り下がり忘れ)'),num(v+10,'桁違い(10)'),num(v-10,'桁違い(10)'),num(a+b,'たし算と取り違え'),num(v+1,'±1'),num(v-1,'±1')]};
+}
+function lv6(){ // 小数の足し算・引き算（小数第1位まで）
+  const dec=(t,w)=>num(t/10,w), ds=t=>N(t/10);           // t：0.1単位の整数
+  const nd=(lo,hi)=>{let x;do{x=rnd(lo,hi);}while(x%10===0);return x;}; // 小数第1位が0にならない数
+  if(Math.random()<0.5){const a=nd(11,59),b=nd(11,49),v=a+b, carry=(a%10+b%10)>=10;
+    return {q:`${ds(a)}+${ds(b)} は？`,a:dec(v),pool:[carry?dec(v-10,'繰り上がり忘れ'):dec(v+10,'±1（一の位）'),dec(v+1,'±0.1'),dec(v-1,'±0.1'),num(v,'小数点の付け忘れ'),dec(v*10,'小数点の位置ずれ')]};}
+  const a=nd(31,98),b=nd(11,a-11),v=a-b, borrow=(a%10)<(b%10);
+  return {q:`${ds(a)}${M}${ds(b)} は？`,a:dec(v),pool:[borrow?dec(v+10,'繰り下がり忘れ'):dec(v-10,'±1（一の位）'),dec(v+1,'±0.1'),dec(v-1,'±0.1'),num(v,'小数点の付け忘れ'),dec(a+b,'たし算と取り違え')]};
+}
+function lv7(){ // 分数のかけ算（答えは既約分数）
+  for(;;){ const b=rnd(2,9),d=rnd(2,9),a=rnd(1,b-1),c=rnd(1,d-1);
+    if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
+    const n=a*c,D=b*d,g=gcd(n,D),rn=n/g,rd=D/g;
+    const pool=[frac(a*d,b*c,'わり算と混同（逆数をかけた）'),frac(a*d+b*c,D,'たし算と混同'),frac(n,b+d,'分母を足した')];
+    if(g>1) pool.push(str(`${n}/${D}`,'約分忘れ'));
+    if(rn+1<rd) pool.push(frac(rn+1,rd,'±1（分子）'));
+    if(rn>1) pool.push(frac(rn-1,rd,'±1（分子）'));
+    return {q:`${a}/${b}×${c}/${d} は？`,a:frac(n,D),pool};
   }
-  // 約分：答えは既約分数。途中までの約分（値は同じだが約分しきれていない）は「約分忘れ」の誤答として出す
-  for(let t=0;t<50;t++){const q=rnd(3,9),p=rnd(1,q-1); if(gcd(p,q)!==1) continue;
-    const kk=pick([2,3,4,5,6]),n=kp(p,kk),d=kp(q,kk);
-    const pool=[];
+}
+const DPAIR=[[2,4],[2,6],[2,8],[2,10],[3,6],[3,9],[4,8],[5,10]];   // 一方が他方の倍数になる分母の組
+function lv8(){ // 分数の足し算・引き算（同分母、または一方が他方の倍数の分母）
+  for(;;){ let b,d; if(Math.random()<0.4){b=d=rnd(3,9);} else {[b,d]=pick(DPAIR); if(Math.random()<0.5)[b,d]=[d,b];}
+    const a=rnd(1,b-1),c=rnd(1,d-1); if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
+    const L=Math.max(b,d), A=a*L/b, C=c*L/d, sub=Math.random()<0.5;
+    if(sub&&A<=C) continue;
+    const n=sub?A-C:A+C, g=gcd(n,L), rn=n/g, rd=L/g;
+    const pool=[sub?frac(a-c,b-d,'分母どうしも引いた'):frac(a+c,b+d,'分母どうしも足した')];
+    if(b!==d) pool.push(frac(sub?a-c:a+c,L,'通分で分子をそろえ忘れ'));
+    if(g>1) pool.push(str(`${n}/${L}`,'約分忘れ'));
+    pool.push(frac(sub?A+C:A-C,L,sub?'たし算と取り違え':'ひき算と取り違え'));
+    pool.push(frac(rn+1,rd,'±1（分子）')); if(rn>1) pool.push(frac(rn-1,rd,'±1（分子）'));
+    return {q:`${a}/${b}${sub?M:'+'}${c}/${d} は？`,a:frac(n,L),pool:pool.filter(o=>o&&o.v!==0)};
+  }
+}
+function lv9(){ // 約分（約分しきった形が正解。途中までの約分は「約分忘れ」の誤答）
+  for(;;){ const q=rnd(3,9),p=rnd(1,q-1); if(gcd(p,q)!==1) continue;
+    const kk=pick([2,3,4,5,6]),n=p*kk,d=q*kk, pool=[];
     if(kk===4) pool.push(str(`${2*p}/${2*q}`,'約分忘れ（途中まで）'));
     if(kk===6) pool.push(str(`${3*p}/${3*q}`,'約分忘れ（途中まで）'),str(`${2*p}/${2*q}`,'約分忘れ（途中まで）'));
-    pool.push(str(`${p}/${d}`,'分子だけ割った'),str(`${n}/${q}`,'分母だけ割った'),str(`${q}/${p}`,'分母と分子が逆'),str(`${p+1}/${q}`,'分子の計算ミス'));
-    return {q:`${n}/${d} を約分しきると？`,a:str(`${p}/${q}`),pool,reduce:true};
+    pool.push(str(`${p}/${d}`,'分子だけ割った'),str(`${n}/${q}`,'分母だけ割った'));
+    if(p>1) pool.push(str(`${q}/${p}`,'分母と分子が逆'));
+    if(p+1<q&&gcd(p+1,q)===1) pool.push(str(`${p+1}/${q}`,'±1（分子）'));
+    if(p>1&&gcd(p-1,q)===1) pool.push(str(`${p-1}/${q}`,'±1（分子）'));
+    return {q:`${n}/${d} を約分しきると？`,a:str(`${p}/${q}`),pool};
   }
-  return lv3();
 }
-function kp(x,k){return x*k;}
-function lv5(){ // 割合・％、単位換算
-  const k=pick(['off','pct','unit','unit']);
-  if(k==='off'){const P=rnd(3,20)*100,r=pick([10,20,25,30,40,50]),v=P*(100-r)/100;
-    return {q:`${P}円の${r}%引きは？`,a:num(v),pool:[num(P*r/100,'割引額を答えた'),num(P-r,'%の数をそのまま引いた'),num(P*(100+r)/100,'増しと取り違え'),num(v-100,'±100')]};}
-  if(k==='pct'){const P=rnd(2,20)*100,r=pick([10,20,25,30,40,50,60,75]),v=P*r/100;
-    return {q:`${P}の${r}%は？`,a:num(v),pool:[num(P*r/10,'桁違い'),num(P*r/1000,'桁違い'),num(P-v,'残りを答えた'),num(P+v,'増しと取り違え')]};}
-  const U=pick([['km','m',1000],['m','cm',100],['kg','g',1000],['L','mL',1000],['cm','mm',10],['時間','分',60],['分','秒',60]]);
-  let amt; if(U[2]===60) amt=pick([rnd(1,4)+0.5,rnd(2,5)]); else amt=Math.random()<0.6?rnd(11,49)/10:rnd(2,9);
-  const v=Math.round(amt*U[2]*1000)/1000;
-  const pool=U[2]===60?[num(Math.round(amt*100),'60でなく100で換算'),num(Math.floor(amt)*U[2]+Math.round((amt%1)*10),'小数部分をそのまま足した'),num(v+U[2],'±1'+U[1]),num(v/10,'桁違い')]
-                     :[num(v*10,'桁違い'),num(v/10,'桁違い'),num(amt*(U[2]===1000?100:1000),'換算の倍率違い'),num(v+U[2]/10,'端数のずれ')];
-  return {q:`${N(amt)}${U[0]} は何${U[1]}？`,a:num(v),pool};
+function lv10(){ // ％引き
+  const P=rnd(3,20)*100,r=pick([10,20,25,30,40,50]),v=P*(100-r)/100;
+  return {q:`${P}円の${r}%引きは？`,a:num(v),pool:[num(P*r/100,'割引額を答えた'),num(P-r,'%の数をそのまま引いた'),num(P*(100+r)/100,'増しと取り違え'),num(v-100,'±100'),num(v+100,'±100')]};
 }
-function lv6(){ // 平方根・指数、式の値
-  const k=pick(['sqrt','pow','lin','sq']);
-  if(k==='sqrt'){const n=rnd(2,15),s=n*n;
-    return {q:`√${s} は？`,a:num(n),pool:[num(s/2,'2で割った'),num(n+1,'±1'),num(n-1,'±1'),num(s,'√を外しただけ'),num(2*n,'2倍した')]};}
-  if(k==='pow'){let a,n; do{a=rnd(2,6);n=rnd(2,4);}while(Math.pow(a,n)>300);
-    const v=Math.pow(a,n);
-    return {q:`${a}${SUP[n]} は？`,a:num(v),pool:[num(a*n,'指数をかけた'),num(Math.pow(n,a),'底と指数の取り違え'),num(Math.pow(a,n+1),'指数が1つずれ'),num(Math.pow(a,n-1),'指数が1つずれ'),num(v+1,'±1')]};}
-  if(k==='lin'){const a=rnd(2,6),b=pick([-9,-7,-5,-4,-3,-2,-1,1,2,3,4,5,7,9]),x=pick([-4,-3,-2,-1,2,3,4,5]),v=a*x+b;
-    const pool=[num(-a*x+b,'xの符号ミス'),num(a*x-b,'定数の符号ミス'),num(v+1,'±1'),num(v-1,'±1')];
+const UNITS=[['km','m',1000],['m','cm',100],['cm','mm',10],['m','mm',1000],['kg','g',1000],['L','mL',1000],['時間','分',60],['分','秒',60]];
+function lv11(){ // 単位換算
+  const [big,small,F]=pick(UNITS), alt=F===100?1000:100;
+  if(F===60){
+    const v=pick([rnd(1,4)+0.5,rnd(2,5)]);   // 大きい単位での量
+    if(Math.random()<0.6){ const a=Math.round(v*60);
+      return {q:`${N(v)}${big} は何${small}？`,a:num(a),pool:[num(Math.round(v*100),'60でなく100で換算'),num(Math.floor(v)*60+Math.round((v%1)*10),'小数部分をそのまま足した'),num(a+60,'±1'+big),num(a/10,'桁違い')]};}
+    const a=Math.round(v*60);
+    return {q:`${a}${small} は何${big}？`,a:num(v),pool:[num(a/100,'60でなく100で換算'),num(Math.floor(v)+(a%60)/100,`○${big}○${small}を小数と混同`),num(a*60,'逆に換算した'),num(v+1,'±1'),num(v-1,'±1')]};
+  }
+  const v=Math.random()<0.6?rnd(11,49)/10:rnd(2,9), a=Math.round(v*F*1000)/1000;
+  if(Math.random()<0.6)
+    return {q:`${N(v)}${big} は何${small}？`,a:num(a),pool:[num(a*10,'桁違い'),num(a/10,'桁違い'),num(v*alt,'換算の倍率違い'),num(v,'換算せずそのまま')]};
+  return {q:`${N(a)}${small} は何${big}？`,a:num(v),pool:[num(v*10,'桁違い'),num(v/10,'桁違い'),num(a/alt,'換算の倍率違い'),num(a*F,'逆に換算した')]};
+}
+const rt=(a,b)=>(a===1?'':a)+'√'+b;      // a√b の表示
+const SQ_SIMP=[[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[2,3],[3,3],[4,3],[5,3],[2,5],[3,5],[4,5],[2,6],[3,6],[2,7],[3,7]];
+function lv12(){ // ルート：平方数の√、√の簡約（√8＝2√2 など）
+  if(Math.random()<0.4){const n=rnd(2,15),s=n*n;
+    return {q:`√${s} は？`,a:num(n),pool:[num(s/2,'2で割った'),num(s,'√を外しただけ'),num(2*n,'2倍した'),num(n+1,'±1'),num(n-1,'±1')]};}
+  const [a,b]=pick(SQ_SIMP), n=a*a*b, pool=[str(rt(a*a,b),'外に出すとき2乗のまま')];
+  if(a!==b) pool.push(str(rt(b,a),'外と中の取り違え'));
+  for(let u=2;u<a;u++) if(a%u===0) pool.push(str(rt(u,(a/u)*(a/u)*b),'簡約が途中まで'));
+  if(n%2===0&&b!==2) pool.push(str(rt(n/2,2),'平方数でない数を外に出した'));
+  if(n%2===0) pool.push(num(n/2,'2で割った'));
+  pool.push(str(rt(a+1,b),'±1'),str(rt(a-1,b),'±1'));
+  return {q:`√${n} を簡単にすると？`,a:str(rt(a,b)),pool};
+}
+const POW=[[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,2],[12,2],[2,3],[3,3],[4,3],[5,3],[6,3],[10,3],[2,4],[3,4],[2,5],[2,6]];
+function lv13(){ // 累乗
+  const [a,n]=pick(POW), v=Math.pow(a,n);
+  return {q:`${a}${SUP[n]} は？`,a:num(v),pool:[num(a*n,'指数をかけた'),num(Math.pow(n,a),'底と指数の取り違え'),num(Math.pow(a,n+1),'指数が1つずれ'),num(Math.pow(a,n-1),'指数が1つずれ'),num(v+1,'±1'),num(v-1,'±1')]};
+}
+function lv14(){ // 1次関数の傾き・切片
+  const a=nz(-9,9), b=nz(-9,9), ax=(a===1?'':a===-1?M:N(a))+'x';
+  const rhs=Math.random()<0.7?ax+sg(b):N(b)+(a<0?M:'+')+(Math.abs(a)===1?'':Math.abs(a))+'x';   // y=ax+b ／ y=b+ax
+  if(Math.random()<0.5)
+    return {q:`y=${rhs} の傾きは？`,a:num(a),neg:true,pool:[num(b,'切片と取り違え'),num(-a,'符号ミス'),num(a+1,'±1'),num(a-1,'±1')]};
+  return {q:`y=${rhs} の切片は？`,a:num(b),neg:true,pool:[num(a,'傾きと取り違え'),num(-b,'符号ミス'),frac(-b,a,'x軸との交点と混同'),num(b+1,'±1'),num(b-1,'±1')]};
+}
+function lv15(){ // 式への代入（ax+b 型、x²+bx 型）
+  if(Math.random()<0.6){const a=rnd(2,6),b=pick([-9,-7,-5,-4,-3,-2,-1,1,2,3,4,5,7,9]),x=pick([-4,-3,-2,-1,2,3,4,5]),v=a*x+b;
+    const pool=[num(-a*x+b,'xの符号ミス'),num(a*x-b,'定数の符号ミス'),num(a+x+b,'かけ算をたし算にした'),num(v+1,'±1'),num(v-1,'±1')];
     if(x>0) pool.unshift(num(a*10+x+b,`${a}xを「${a}${x}」と並べた`));
     return {q:`x=${N(x)} のとき ${a}x${sg(b)} は？`,a:num(v),pool};}
   const x=pick([-4,-3,-2,-1]),b=rnd(2,6),v=x*x+b*x;
-  return {q:`x=${N(x)} のとき ${poly(b,0)} は？`,a:num(v),pool:[num(-x*x+b*x,'x²を負にした'),num(x*x-b*x,'符号ミス'),num(2*x+b*x,'x²を2xとした'),num(v+1,'±1'),num(v-1,'±1')]};
+  return {q:`x=${N(x)} のとき ${poly(b,0)} は？`,a:num(v),pool:[num(-x*x+b*x,'x²を負にした（符号ミス）'),num(x*x-b*x,'符号ミス'),num(2*x+b*x,'x²を2xとした'),num(v+1,'±1'),num(v-1,'±1')]};
+}
+function lv16(){ // 1次方程式（解は整数）
+  if(Math.random()<0.6){ // ax+b=c
+    const a=rnd(2,9),x=nz(-9,9),b=nz(-15,15),c=a*x+b;
+    const pool=[xnum(c-b,'係数で割り忘れ'),xnum(-x,'符号ミス'),xnum(x+1,'±1'),xnum(x-1,'±1')];
+    if((c+b)%a===0) pool.unshift(xnum((c+b)/a,'移項の符号ミス'));
+    if(c%a===0) pool.push(xnum(c/a-b,'定数項を割らずに移項'));
+    return {q:`${a}x${sg(b)}=${N(c)} の解は？`,a:xnum(x),neg:true,pool};
+  }
+  let a,x; do{a=nz(-9,9);x=nz(-12,12);}while(Math.abs(a)<2||Math.abs(x)<2);
+  const b=a*x;
+  return {q:`${N(a)}x=${N(b)} の解は？`,a:xnum(x),neg:true,pool:[xnum(b-a,'ひき算と取り違え'),xnum(b+a,'たし算と取り違え'),xnum(-x,'符号ミス'),xnum(x+1,'±1'),xnum(x-1,'±1')]};
 }
 function otherPairs(p,q){ // 積が同じで和が違う組、和が同じで積が違う組
   const prod=p*q,sum=p+q,sameP=[],sameS=[];
@@ -260,50 +303,49 @@ function otherPairs(p,q){ // 積が同じで和が違う組、和が同じで積
     const s=sum-r; if(Math.abs(r)<=9&&s!==0&&r<=s&&r*s!==prod&&Math.abs(s)<=9) sameS.push([r,s]); }
   return {sameP,sameS};
 }
-function lv7(){ // 因数分解、2次方程式の解
-  let p,q; do{p=pick([-7,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7]);q=pick([-7,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7]);}while(p===q||p+q===0);
-  const {sameP,sameS}=otherPairs(p,q), b=p+q, c=p*q;
-  if(Math.random()<0.55){
-    const pool=[Object.assign(str(factorStr(-p,-q),'符号ミス',fKey(-p,-q)),{first:true}),str(factorStr(p,-q),'片方の符号ミス',fKey(p,-q)),str(factorStr(-p,q),'片方の符号ミス',fKey(-p,q))];
-    shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(factorStr(r,s),'積だけ合わせた',fKey(r,s))));
-    shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(factorStr(r,s),'和だけ合わせた',fKey(r,s))));
-    return {q:`${poly(b,c)} を因数分解すると？`,a:str(factorStr(p,q),'',fKey(p,q)),pool,fac:{b,c}};
-  }
-  // (x+p)(x+q)=0 の解は x=−p, −q
+const PQ=[-7,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7];
+function pqPick(){ let p,q; do{p=pick(PQ);q=pick(PQ);}while(p===q||p+q===0); return [p,q]; }
+function lv17(){ // 因数分解 x²+bx+c
+  const [p,q]=pqPick(), {sameP,sameS}=otherPairs(p,q), b=p+q, c=p*q;
+  const pool=[Object.assign(str(factorStr(-p,-q),'符号ミス',fKey(-p,-q)),{first:true}),str(factorStr(p,-q),'片方の符号ミス',fKey(p,-q)),str(factorStr(-p,q),'片方の符号ミス',fKey(-p,q))];
+  shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(factorStr(r,s),'積だけ合わせた',fKey(r,s))));
+  shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(factorStr(r,s),'和だけ合わせた',fKey(r,s))));
+  return {q:`${poly(b,c)} を因数分解すると？`,a:str(factorStr(p,q),'',fKey(p,q)),pool};
+}
+function lv18(){ // 2次方程式 x²+bx+c=0 の解：(x+p)(x+q)=0 → x=−p, −q
+  const [p,q]=pqPick(), {sameP,sameS}=otherPairs(p,q), b=p+q, c=p*q;
   const pool=[Object.assign(str(rootsStr(p,q),'解の符号ミス',rKey(p,q)),{first:true}),str(rootsStr(-p,q),'片方の符号ミス',rKey(-p,q))];
   shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(rootsStr(-r,-s),'積だけ合わせた',rKey(-r,-s))));
   shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(rootsStr(-r,-s),'和だけ合わせた',rKey(-r,-s))));
-  return {q:`${poly(b,c)}=0 の解は？`,a:str(rootsStr(-p,-q),'',rKey(-p,-q)),pool,quad:{b,c}};
+  return {q:`${poly(b,c)}=0 の解は？`,a:str(rootsStr(-p,-q),'',rKey(-p,-q)),pool};
 }
 const TRIG_V={'1/2':0.5,'√2/2':Math.SQRT1_2,'√3/2':Math.sqrt(3)/2,'√3/3':Math.sqrt(3)/3,'1':1,'√3':Math.sqrt(3),'2':2,'√2':Math.SQRT2,'2√3/3':2/Math.sqrt(3)};
 const TRIG={sin:{30:'1/2',45:'√2/2',60:'√3/2'},cos:{30:'√3/2',45:'√2/2',60:'1/2'},tan:{30:'√3/3',45:'1',60:'√3'}};
 const RECIP={'1/2':'2','√2/2':'√2','√3/2':'2√3/3','√3/3':'√3','1':'1','√3':'√3/3'};
 const tc=(s,w)=>({s,k:'n:'+Math.round(TRIG_V[s]*1e6),w,v:TRIG_V[s]});
-function lv8(){ // 三角比、対数、数列の第n項
-  const k=pick(['trig','trig','log','seq']);
-  if(k==='trig'){const f=pick(['sin','cos','tan']),ang=pick([30,45,60]),ans=TRIG[f][ang],comp=90-ang;
-    const pool=[];
-    for(const g of ['sin','cos','tan']) if(g!==f) pool.push(tc(TRIG[g][ang],'関数の取り違え'));
-    pool.push(tc(TRIG[f][comp===ang?30:comp],'30°と60°の取り違え'));
-    pool.push(tc(RECIP[ans],'逆数にした'));
-    return {q:`${f}${ang}° は？`,a:tc(ans),pool};}
-  if(k==='log'){const b=pick([2,2,3,5,10]),n=rnd(1,{2:6,3:4,5:3,10:4}[b]),x=Math.pow(b,n);
-    return {q:`log${SUB[b]}${x} は？`,a:num(n),pool:[num(x/b,'割り算と混同'),num(n+1,'±1'),num(n-1,'±1'),num(b,'底を答えた'),num(x-b,'引き算と混同')]};}
-  if(Math.random()<0.6){const a=rnd(1,9),d=rnd(2,9),n=rnd(5,12),v=a+(n-1)*d;
-    return {q:`${a}, ${a+d}, ${a+2*d}, … の第${n}項は？`,a:num(v),pool:[num(a+n*d,'n−1をnにした'),num(n*d,'初項を無視'),num(v-d,'1項ずれ'),num(v+d,'1項ずれ')]};}
-  const a=rnd(1,5),r=pick([2,3]),n=rnd(4,r===2?7:5),v=a*Math.pow(r,n-1);
-  return {q:`${a}, ${a*r}, ${a*r*r}, … の第${n}項は？`,a:num(v),pool:[num(a*Math.pow(r,n),'n−1をnにした'),num(a+(n-1)*r,'等差数列と混同'),num(a*r*(n-1),'累乗をかけ算にした'),num(v/r,'1項ずれ')]};
+function lv19(){ // 三角比（sin／cos／tan × 30°・45°・60°）
+  const f=pick(['sin','cos','tan']),ang=pick([30,45,60]),ans=TRIG[f][ang],other=ang===30?60:30;
+  const pool=[];
+  for(const g of ['sin','cos','tan']) if(g!==f) pool.push(tc(TRIG[g][ang],'関数の取り違え'));
+  pool.push(tc(TRIG[f][other],'角度の取り違え'));
+  pool.push(tc(RECIP[ans],'逆数にした'));
+  return {q:`${f}${ang}° は？`,a:tc(ans),pool};
 }
-const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8];
+const LOGN={2:8,3:5,5:4,10:5};
+function lv20(){ // log（底 2, 3, 5, 10）
+  const b=pick([2,2,3,5,10]),n=rnd(1,LOGN[b]),x=Math.pow(b,n);
+  return {q:`log${SUB[b]}${x} は？`,a:num(n),pool:[num(x/b,'割り算と混同'),num(b,'底を答えた'),num(x-b,'引き算と混同'),num(x,'真数をそのまま'),num(n+1,'±1'),num(n-1,'±1')]};
+}
+const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8,lv9,lv10,lv11,lv12,lv13,lv14,lv15,lv16,lv17,lv18,lv19,lv20];
 
 // 誤答2つを選ぶ：重複なし・正解と同じキーなし。構造的な間違いを優先し、±1だけの組は避ける
 function pickWrongs(g){
   const seen=new Set([g.a.k]), pool=[];
   for(const o of g.pool){ if(!o||seen.has(o.k)) continue;
-    if(o.v!==undefined&&(!isFinite(o.v)||(o.v<0&&g.a.v>=0&&!/符号/.test(o.w)))) continue;
+    if(o.v!==undefined&&(!isFinite(o.v)||(o.v<0&&g.a.v>=0&&!g.neg&&!/符号/.test(o.w)))) continue;
     if(o.s===g.a.s) continue;
     seen.add(o.k); pool.push(o); }
-  const isPM=o=>/^±/.test(o.w)||/0\.1違い|1違い/.test(o.w);
+  const isPM=o=>/^±/.test(o.w);
   const st=shuffle(pool.filter(o=>!isPM(o))), pm=shuffle(pool.filter(isPM));
   const out=[];
   const fi=st.findIndex(o=>o.first); if(fi>=0&&Math.random()<0.6) out.push(st.splice(fi,1)[0]);
@@ -335,6 +377,7 @@ function genQuestion(bar,level){
 function markPresented(bar){
   const q=Q[bar]; if(!q||q.presented) return;
   q.presented=true; G.asked.add(q.text); if(q.level>G.maxAsked) G.maxAsked=q.level;
+  if(q.level!==G.level) G.lvMismatch++;   // 予告（出題）レベルと実際のレベルの食い違い（検品用。0のはず）
 }
 // 次の問題のレベル予測：今の問題が未判定なら「正解した場合」のレベル
 function levelIfCorrect(){ const c=G.combo+1; return (c%LV_STEP===0)?Math.min(LV_MAX,G.level+1):G.level; }
@@ -343,7 +386,7 @@ function ensureQuestion(bar){
   if(!Q[bar]){ const prev=Q[bar-1]; Q[bar]=genQuestion(bar,(prev&&!prev.judged)?levelIfCorrect():G.level); }
   return Q[bar];
 }
-// 判定後：予告済みの次の問題のレベルが確定レベルと違えば作り直す（＝間違えてLv1に落ちたとき）
+// 判定後：予告済みの次の問題のレベルが確定レベルと違えば作り直す（＝間違えてレベルが下がったとき）
 function reconcileNext(q){
   const n=Q[q.bar+1];
   if(n&&!n.judged&&n.level!==G.level){ Q[q.bar+1]=genQuestion(q.bar+1,G.level); Q[q.bar+1].replaced=true; }
@@ -446,7 +489,7 @@ function songNow(){return songAt(performance.now());}
 /* ===== 判定 ===== */
 function newGame(){
   G={score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
-     level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[]};
+     level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0};
   Q=[];fx=[];
 }
 function judgeAt(lane,st){
@@ -458,22 +501,23 @@ function judgeAt(lane,st){
   q.judged=true;q.tapLane=lane;q.delta=delta;
   if(ad>WIN_P){ if(delta<0) G.early++; else G.late++; }
   const fever=q.bar>=G.feverStart&&q.bar<G.feverEnd, mul=fever?FEVER_MUL:1;
-  if(lane!==q.correct){ q.res='WRONG'; q.pts=0; G.W++; G.combo=0; setLevel(1,q); }
+  if(lane!==q.correct){ q.res='WRONG'; q.pts=0; G.W++; G.combo=0; levelDown(q); }
   else if(ad<=WIN_D){
     const r=ad<=WIN_P?'PERFECT':ad<=WIN_G?'GREAT':'GOOD';
-    q.res=r; q.pts=(PT_OK*q.level+(r==='PERFECT'?PT_P:r==='GREAT'?PT_G:PT_D))*mul;
+    q.base=q.level*(r==='PERFECT'?PT_P:r==='GREAT'?PT_G:PT_D); q.res=r; q.pts=q.base*mul; G.base+=q.base;
     G[r==='PERFECT'?'P':r==='GREAT'?'G':'D']++; G.correct++; G.combo++;
     if(G.combo%LV_STEP===0&&G.level<LV_MAX) setLevel(G.level+1,q);
     if(G.combo>G.maxCombo) G.maxCombo=G.combo;
     if(G.combo%FEVER_COMBO===0 && !(q.bar+1>=G.feverStart&&q.bar+1<G.feverEnd)){ G.feverStart=q.bar+1; G.feverEnd=q.bar+1+FEVER_BARS; fx.push({k:'fever',t:performance.now()}); }
-  }else{ q.res='MISS'; q.pts=0; G.M++; G.combo=0; setLevel(1,q); }
+  }else{ q.res='MISS'; q.pts=0; G.M++; G.combo=0; levelDown(q); }
   G.score+=q.pts; G.lastJudge={q,t:performance.now()};
   reconcileNext(q);
   return q;
 }
 function checkMisses(st){
-  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;setLevel(1,q);G.lastJudge={q,t:performance.now()};reconcileNext(q); } }
+  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;levelDown(q);G.lastJudge={q,t:performance.now()};reconcileNext(q); } }
 }
+function levelDown(q){ setLevel(Math.max(1,G.level-LV_DROP),q); }   // 誤答・Miss：3レベル下げる（下限 Lv1）
 function setLevel(lv,q){
   if(lv===G.level) return;
   G.lvFx={t:performance.now(),up:lv>G.level,lv}; G.level=lv; if(lv>G.maxLevel) G.maxLevel=lv;
@@ -499,7 +543,8 @@ function finishGame(){
   const $=id=>document.getElementById(id);
   const total=NA+NB+NF;
   $('rScore').textContent=G.score.toLocaleString();
-  $('rSub').textContent=`${total}問`;
+  $('rSub').textContent=`${total}問　1問＝Lv×判定点（P100・G60・D30）`;
+  $('rBase').textContent=G.base.toLocaleString(); $('rFev').textContent=(G.score-G.base).toLocaleString();
   $('rLv').textContent='Lv.'+G.maxAsked;   // v2.2：実際に出題された最高レベル
   $('rAcc').textContent=Math.round(G.correct/total*100)+'%';
   $('rMax').textContent=G.maxCombo;
@@ -527,6 +572,8 @@ const SHOW_KEYS=matchMedia('(pointer:fine)').matches;
 const COL={P:'#ffd24a',G:'#45e0ff',D:'#5dffa8',M:'#ff5a6e'};
 const JTXT={PERFECT:['PERFECT',COL.P],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],MISS:['MISS',COL.M],WRONG:['×  ちがう',COL.M]};
 
+// レベルバッジの色：Lv1 シアン → 緑 → 黄 → 橙 → 赤 → ピンク → Lv20 紫（色相を回す）
+const lvColor=lv=>`hsl(${Math.round(190-(lv-1)*270/(LV_MAX-1)+360)%360},100%,${lv>=14?68:62}%)`;
 function draw(){
   requestAnimationFrame(draw);
   g2.setTransform(DPR,0,0,DPR,0,0);
@@ -624,7 +671,7 @@ function draw(){
   else if(isQuestionBar(bar)){ g2.fillStyle='#8b96b8'; g2.font='700 12px -apple-system,sans-serif'; g2.fillText(`Q ${bar-INTRO+1}/40`,cx,20); }
   // 中央下段：レベル（常時表示）。上がった瞬間＝拡大＋金色、落ちた瞬間＝赤＋揺れ
   { const lf=G.lvFx, age=lf?(now-lf.t)/700:9, a=Math.max(0,1-age);
-    const lvCol=['#45e0ff','#45e0ff','#5dffa8','#a6ff5d','#ffe14a','#ffb347','#ff7a59','#ff4fa3','#c77dff'][G.level];
+    const lvCol=lvColor(G.level);
     const sc=1+(lf&&lf.up?0.35*a:0), sh=(lf&&!lf.up&&a>0)?Math.sin(age*60)*6*a:0;
     g2.save(); g2.translate(cx+sh,37); g2.scale(sc,sc);
     rr(-40,-12,80,24,12); g2.fillStyle=(lf&&!lf.up&&a>0)?`rgba(255,90,110,${0.25+0.45*a})`:'rgba(255,255,255,.07)'; g2.fill();
@@ -653,7 +700,7 @@ function draw(){
     fitText(t,W-mx*2-36,15,'700'); g2.fillStyle='#b9c4e6'; g2.fillText(t,cx,qTop+qH-21);
   }
   // レベル変化のお知らせ（フィールド上部）
-  if(G.lvFx){ const a=(now-G.lvFx.t)/900; if(a<1){ const up=G.lvFx.up, t=up?`LEVEL UP!  Lv.${G.lvFx.lv}`:'Lv.1 にもどる';
+  if(G.lvFx){ const a=(now-G.lvFx.t)/900; if(a<1){ const up=G.lvFx.up, t=up?`LEVEL UP!  Lv.${G.lvFx.lv}`:`Lv.${G.lvFx.lv} に下がる`;
     g2.globalAlpha=1-a*a; fitText(t,innerW,up?26:22,'900'); g2.fillStyle=up?'#ffd24a':'#ff5a6e'; g2.shadowColor=g2.fillStyle; g2.shadowBlur=12;
     g2.fillText(t,cx,fieldTop+28-a*10); g2.shadowBlur=0; g2.globalAlpha=1; } }
   // 拍インジケータ（1〜3拍：考える／4拍：答える）
@@ -723,8 +770,8 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,
-  consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D}};
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,
+  consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
 </body>
 </html>
