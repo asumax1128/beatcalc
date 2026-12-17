@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3.3</title>
+<title>BEAT×CALC v3.4</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
@@ -47,6 +47,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 #ov.on{display:block}
 #qbox,.chip{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.1;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
 #qbox{font-weight:900}
+#qbox>span{text-align:center}
 .chip{font-weight:800;will-change:transform,opacity}
 .mx>span{display:inline-block}
 .mx .katex{color:inherit}
@@ -60,7 +61,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3.3</div>
+ <div class="ver">BEAT×CALC v3.4</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -169,11 +170,7 @@ const nz=(lo,hi)=>{let x;do{x=rnd(lo,hi);}while(x===0);return x;};   // 0以外�
 function poly(b,c){ // x² + bx + c の表示
   let s='x²'; if(b===1)s+='+x'; else if(b===-1)s+=M+'x'; else if(b!==0)s+=sg(b)+'x';
   if(c!==0)s+=sg(c); return s; }
-function factorStr(p,q){ const [a,b]=[p,q].sort((x,y)=>y-x); return `(x${sg(a)})(x${sg(b)})`; }
-const fKey=(p,q)=>'f:'+[p,q].sort((x,y)=>x-y).join(',');
-function rootsStr(r1,r2){ const [a,b]=[r1,r2].sort((x,y)=>x-y); return a===b?`x=${N(a)}`:`x=${N(a)}, ${N(b)}`; }
-const rKey=(r1,r2)=>'r:'+[r1,r2].sort((x,y)=>x-y).join(',');
-
+const deg=(v,w)=>({s:N(v)+'°',k:'n:'+Math.round(v*1e6),w,v});   // 角度の候補（v3.4）
 /* --- 各レベルの生成器：{q:問題文, a:正解候補, pool:誤答候補（ありがちな間違い）, neg:負の誤答も可} --- */
 function lv1(){ // 1桁の足し算
   const a=rnd(1,9),b=rnd(1,9),v=a+b;
@@ -205,31 +202,18 @@ function lv6(){ // 小数の足し算・引き算（小数第1位まで）
   const a=nd(31,98),b=nd(11,a-11),v=a-b, borrow=(a%10)<(b%10);
   return {q:`${ds(a)}${M}${ds(b)} は？`,a:dec(v),pool:[borrow?dec(v+10,'繰り下がり忘れ'):dec(v-10,'±1（一の位）'),dec(v+1,'±0.1'),dec(v-1,'±0.1'),num(v,'小数点の付け忘れ'),dec(a+b,'たし算と取り違え')]};
 }
-function lv7(){ // 分数のかけ算（答えは既約分数）
-  for(;;){ const b=rnd(2,9),d=rnd(2,9),a=rnd(1,b-1),c=rnd(1,d-1);
-    if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
-    const n=a*c,D=b*d,g=gcd(n,D),rn=n/g,rd=D/g;
-    const pool=[frac(a*d,b*c,'わり算と混同（逆数をかけた）'),frac(a*d+b*c,D,'たし算と混同'),frac(n,b+d,'分母を足した')];
-    pool.push(frac(a+c,b+d,'分子どうし・分母どうしを足した'),frac(n,Math.max(b,d),'分母をかけ忘れ'));   // v3.1：未約分の同値は誤答にしない
-    if(rn+1<rd) pool.push(frac(rn+1,rd,'±1（分子）'));
-    if(rn>1) pool.push(frac(rn-1,rd,'±1（分子）'));
-    return {q:`${a}/${b}×${c}/${d} は？`,a:frac(n,D),pool};
-  }
+function lv7(){ // 絶対値（v3.4）：|a| または |a−b|（a, b は1桁）
+  if(Math.random()<0.5){ const a=Math.random()<0.7?-rnd(1,12):rnd(1,12), v=Math.abs(a);
+    return {q:`|${N(a)}| は？`,a:num(v),pool:[num(-v,'符号ミス（絶対値を外さなかった）'),num(v+1,'±1'),num(v-1,'±1'),num(v+2,'±2'),num(v-2,'±2')]};}
+  let a,b; do{a=rnd(1,9);b=rnd(1,9);}while(a===b||(Math.random()<0.7&&a>b));
+  const v=Math.abs(a-b);
+  return {q:`|${a}${M}${b}| は？`,a:num(v),pool:[num(a-b,'符号ミス（絶対値を外さなかった）'),num(a+b,'ひき算でなくたし算にした'),num(v+1,'±1'),num(v-1,'±1'),num(v+2,'±2'),num(v-2,'±2')]};
 }
-const DPAIR=[[2,4],[2,6],[2,8],[2,10],[3,6],[3,9],[4,8],[5,10]];   // 一方が他方の倍数になる分母の組
-function lv8(){ // 分数の足し算・引き算（同分母、または一方が他方の倍数の分母）
-  for(;;){ let b,d; if(Math.random()<0.4){b=d=rnd(3,9);} else {[b,d]=pick(DPAIR); if(Math.random()<0.5)[b,d]=[d,b];}
-    const a=rnd(1,b-1),c=rnd(1,d-1); if(gcd(a,b)!==1||gcd(c,d)!==1) continue;
-    const L=Math.max(b,d), A=a*L/b, C=c*L/d, sub=Math.random()<0.5;
-    if(sub&&A<=C) continue;
-    const n=sub?A-C:A+C, g=gcd(n,L), rn=n/g, rd=L/g;
-    const pool=[sub?frac(a-c,b-d,'分母どうしも引いた'):frac(a+c,b+d,'分母どうしも足した')];
-    if(b!==d) pool.push(frac(sub?a-c:a+c,L,'通分で分子をそろえ忘れ'));
-    // v3.1：未約分の同値（約分忘れ）は誤答にしない（問題文が約分を求めていないため）
-    pool.push(frac(sub?A+C:A-C,L,sub?'たし算と取り違え':'ひき算と取り違え'));
-    pool.push(frac(rn+1,rd,'±1（分子）')); if(rn>1) pool.push(frac(rn-1,rd,'±1（分子）'));
-    return {q:`${a}/${b}${sub?M:'+'}${c}/${d} は？`,a:frac(n,L),pool:pool.filter(o=>o&&o.v!==0)};
-  }
+function lv8(){ // 三角形の内角（v3.4）：2つの角 A°, B°（10°〜150°、5°刻み、A+B は 30°〜170°）→ 残り 180−A−B
+  let A,B; do{A=rnd(2,30)*5;B=rnd(2,30)*5;}while(A+B<30||A+B>170);
+  const v=180-A-B;
+  const pool=[deg(A+B,'180から引き忘れ'),deg(180-A,'片方だけ引いた'),deg(180-B,'片方だけ引いた'),deg(v+10,'±10'),deg(v-10,'±10'),deg(v+20,'±20'),deg(v-20,'±20')];
+  return {q:`三角形の2つの角が\n${A}° と ${B}°、残りは？`,a:deg(v),pool:pool.filter(o=>o.v>0)};
 }
 function lv9(){ // 約分（約分しきった形が正解。途中までの約分は「約分忘れ」の誤答）
   for(;;){ const q=rnd(3,9),p=rnd(1,q-1); if(gcd(p,q)!==1) continue;
@@ -307,28 +291,22 @@ function lv16(){ // 1次方程式（解は整数）
   const b=a*x;
   return {q:`${N(a)}x=${N(b)} の解は？`,a:xnum(x),neg:true,pool:[xnum(b-a,'ひき算と取り違え'),xnum(b+a,'たし算と取り違え'),xnum(-x,'符号ミス'),xnum(x+1,'±1'),xnum(x-1,'±1')]};
 }
-function otherPairs(p,q){ // 積が同じで和が違う組、和が同じで積が違う組
-  const prod=p*q,sum=p+q,sameP=[],sameS=[];
-  for(let r=-12;r<=12;r++){ if(r===0) continue;
-    if(Math.abs(r)<=9&&prod%r===0){const s=prod/r; if(r<=s&&r+s!==sum&&Math.abs(s)<=9) sameP.push([r,s]);}
-    const s=sum-r; if(Math.abs(r)<=9&&s!==0&&r<=s&&r*s!==prod&&Math.abs(s)<=9) sameS.push([r,s]); }
-  return {sameP,sameS};
+const FACT=[1,1,2,6,24,120,720,5040];
+function lv17(){ // 階乗と場合の数（v3.4）：n!／n人の並べ方／コインの表裏・サイコロ2個の出方（1手で出る数のみ）
+  const r=Math.random();
+  if(r<0.65){ const n=r<0.35?rnd(3,6):rnd(3,5), v=FACT[n];
+    return {q:r<0.35?`${n}! は？`:`${n}人の並べ方は\n何通り？`,a:num(v),pool:[num(n*(n-1),'最後まで掛けなかった'),num(n*n,'n²と混同'),num(FACT[n-1],'1つ少なく掛けた'),num(n*(n+1)/2,'たし算にした'),num(FACT[n+1],'1つ多く掛けた'),num(v+1,'±1'),num(v-1,'±1')]};}
+  if(r<0.9){ const n=rnd(2,5), v=Math.pow(2,n);
+    return {q:`コイン${n}枚の表裏は\n何通り？`,a:num(v),pool:[num(2*n,'2をかけた（累乗でなく）'),num(n*n,'n²と混同'),num(v/2,'1枚少なく数えた'),num(v*2,'1枚多く数えた'),num(n+1,'表の枚数で数えた'),num(v+1,'±1'),num(v-1,'±1')]};}
+  return {q:'サイコロ2個の出目は\n何通り？',a:num(36),pool:[num(12,'たし算にした'),num(6,'1個分だけ'),num(30,'同じ目を除いた'),num(11,'目の和の種類と混同'),num(72,'2倍と混同')]};
 }
-const PQ=[-7,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7];
-function pqPick(){ let p,q; do{p=pick(PQ);q=pick(PQ);}while(p===q||p+q===0); return [p,q]; }
-function lv17(){ // 因数分解 x²+bx+c
-  const [p,q]=pqPick(), {sameP,sameS}=otherPairs(p,q), b=p+q, c=p*q;
-  const pool=[Object.assign(str(factorStr(-p,-q),'符号ミス',fKey(-p,-q)),{first:true}),str(factorStr(p,-q),'片方の符号ミス',fKey(p,-q)),str(factorStr(-p,q),'片方の符号ミス',fKey(-p,q))];
-  shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(factorStr(r,s),'積だけ合わせた',fKey(r,s))));
-  shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(factorStr(r,s),'和だけ合わせた',fKey(r,s))));
-  return {q:`${poly(b,c)} を因数分解すると？`,a:str(factorStr(p,q),'',fKey(p,q)),pool};
-}
-function lv18(){ // 2次方程式 x²+bx+c=0 の解：(x+p)(x+q)=0 → x=−p, −q
-  const [p,q]=pqPick(), {sameP,sameS}=otherPairs(p,q), b=p+q, c=p*q;
-  const pool=[Object.assign(str(rootsStr(p,q),'解の符号ミス',rKey(p,q)),{first:true}),str(rootsStr(-p,q),'片方の符号ミス',rKey(-p,q))];
-  shuffle(sameP).slice(0,2).forEach(([r,s])=>pool.unshift(str(rootsStr(-r,-s),'積だけ合わせた',rKey(-r,-s))));
-  shuffle(sameS).slice(0,1).forEach(([r,s])=>pool.push(str(rootsStr(-r,-s),'和だけ合わせた',rKey(-r,-s))));
-  return {q:`${poly(b,c)}=0 の解は？`,a:str(rootsStr(-p,-q),'',rKey(-p,-q)),pool};
+function lv18(){ // 円周角（v3.4）：中心角→円周角、円周角→中心角、直径の円周角
+  const r=Math.random();
+  if(r<0.5){ const t=rnd(20,120)*2, v=t/2;
+    return {q:`中心角 ${t}° の円周角は？`,a:deg(v),pool:[deg(t,'中心角のまま'),deg(2*t,'2倍と取り違え'),deg(v+10,'±10'),deg(v-10,'±10'),deg(180-v,'補角と混同')].filter(o=>o.v<360)};}
+  if(r<0.9){ const f=rnd(20,120), v=2*f;
+    return {q:`円周角 ${f}° の中心角は？`,a:deg(v),pool:[deg(f,'円周角のまま'),deg(f/2,'半分と取り違え'),deg(v+10,'±10'),deg(v-10,'±10'),deg(180-f,'補角と混同')].filter(o=>Number.isInteger(o.v))};}   // 小数の角度は誤答にしない
+  return {q:'直径の円周角は？',a:deg(90),pool:[deg(180,'中心角（180°）と混同'),deg(45,'半分にした'),deg(60,'正三角形と混同'),deg(80,'±10'),deg(100,'±10')]};
 }
 const TRIG_V={'1/2':0.5,'√2/2':Math.SQRT1_2,'√3/2':Math.sqrt(3)/2,'√3/3':Math.sqrt(3)/3,'1':1,'√3':Math.sqrt(3),'2':2,'√2':Math.SQRT2,'2√3/3':2/Math.sqrt(3)};
 const TRIG={sin:{30:'1/2',45:'√2/2',60:'√3/2'},cos:{30:'√3/2',45:'√2/2',60:'1/2'},tan:{30:'√3/3',45:'1',60:'√3'}};
@@ -353,11 +331,11 @@ const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8,lv9,lv10,lv11,lv12,lv13,lv14,lv1
 // 文字列を「数式セグメント」と地の文（日本語など）に分け、数式セグメントだけを KaTeX でインライン表示する。
 // 数式セグメント＝下の文字の連なりのうち、演算子・変数・分数・√・指数・log・三角比などを含むもの。
 //   整数・小数だけ（例：−3、2.5）や単位つきの量（例：2.4L、20%）は数式とみなさず、通常の文字のまま。
-const TEX_RUN=/[0-9A-Za-z√\/×÷+−=.,()²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉°% ]+/g;
-const TEX_TRIG=/[\/√²³⁴⁵⁶⁷⁸⁹₀-₉°×÷+=()xy]|−|sin|cos|tan|log/;
+const TEX_RUN=/[0-9A-Za-z√\/×÷+−=.,()|!²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉°% ]+/g;
+const TEX_TRIG=/[\/√²³⁴⁵⁶⁷⁸⁹₀-₉°×÷+=()|!xy]|−|sin|cos|tan|log/;
 const SUPD={'²':2,'³':3,'⁴':4,'⁵':5,'⁶':6,'⁷':7,'⁸':8,'⁹':9}, SUBD={'₀':0,'₁':1,'₂':2,'₃':3,'₄':4,'₅':5,'₆':6,'₇':7,'₈':8,'₉':9};
 const TEX_BOLD=true;   // 数式を太字（\boldsymbol）で組む。ゲーム画面での視認性のため（v3.2 までの太字表示に合わせる）
-const escH=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const escH=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');   // v3.4：問題文の \n は改行（2行表示）
 const texAtom=a=>a.replace(/(\d*)√(\d+)/,'$1\\sqrt{$2}');      // "2√3" → 2\sqrt{3}
 // 数式セグメント（前後の空白は除いたもの）→ TeX。変換できない形は例外にする
 function toTeX(r){
@@ -365,6 +343,8 @@ function toTeX(r){
   t=t.replace(/log([₀-₉]+)/g,(m,d)=>'\\log_{'+[...d].map(c=>SUBD[c]).join('')+'}');   // log₂8 → \log_{2}8
   t=t.replace(/(sin|cos|tan)/g,'\\$1 ');                                             // sin30° → \sin 30^{\circ}
   t=t.replace(/°/g,'^{\\circ}');
+  t=t.replace(/\|([^|]*)\|/g,'\\lvert $1\\rvert ');                                   // |−8| → \lvert -8\rvert（中の − を単項として組む）
+  if(t.includes('|')) throw new Error('絶対値の形を変換できない: '+r);
   t=t.replace(/(\d*√\d+|\d+(?:\.\d+)?)\/(\d*√\d+|\d+(?:\.\d+)?)/g,(m,x,y)=>`\\dfrac{${texAtom(x)}}{${texAtom(y)}}`);   // 分数（分子・分母に√も可）
   if(t.includes('/')) throw new Error('分数の形を変換できない: '+r);
   t=t.replace(/(\d*)√(\d+)/g,'$1\\sqrt{$2}');                                       // √n、a√b
@@ -387,7 +367,7 @@ function texHTML(s){ // → {math:true/false, html}。数式セグメントが�
       html+=escH(s.slice(last,pos))+katex.renderToString(TEX_BOLD?`\\boldsymbol{${tex}}`:tex,{throwOnError:true,output:'html'});
       last=pos+core.length; any=true;
     }
-    if(any){ html+=escH(s.slice(last)); r={math:true,html}; }
+    if(any||s.includes('\n')){ html+=escH(s.slice(last)); r={math:true,html}; }   // 改行を含む問題文は DOM で表示
   }catch(e){ texFail.push({s,err:String(e.message||e)}); }   // KaTeX のパースエラー・変換できない形：生の文字列表示に戻し、件数を数える
   TCACHE.set(s,r); return r;
 }
