@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.7</title>
+<title>NUMBEAT v3.8</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
-:root{--bg:#0a0e1a;--ink:#eef3ff;--dim:#8b96b8;--cy:#45e0ff;--mg:#ff4fa3;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#141b2e;--line:#26304d}
+:root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
+/* v3.8：シンセウェーブ調（濃紺の夜空＋夕焼け（ピンク→オレンジ→紫）＋ネオングリッド）。ゲームの仕組みは変更なし */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,sans-serif;
@@ -16,34 +17,40 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #safe{position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);pointer-events:none}
 .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px 22px calc(24px + env(safe-area-inset-bottom,0px));
- background:radial-gradient(120% 80% at 50% 0%,#18224a 0%,var(--bg) 60%);text-align:center;z-index:5}
+ background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);text-align:center;z-index:5}
+/* タイトル：ロゴ動画の上端（#0a0f1b）・下端（#1f1632）とほぼ同色になる縦グラデーション */
+#result{background:radial-gradient(90% 45% at 50% 0%,rgba(184,140,255,.16),rgba(184,140,255,0) 70%),linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%)}
+#title{background:linear-gradient(180deg,#0a0f1b 0%,#0a0f1b 14%,#1f1632 40%,#191330 70%,#141126 100%)}
 .screen.on{display:flex}
 /* v3.7：タイトルのロゴ動画（16:9、横幅いっぱい・最大560px）。失敗時はテキストロゴに切り替え */
 #tLogoBox{width:min(560px,100%);display:flex;justify-content:center}
-#tVid{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:transparent}
+#tVid{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:#0a0f1b;
+ -webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%),linear-gradient(to bottom,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);
+ -webkit-mask-composite:source-in;
+ mask-image:linear-gradient(to right,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%),linear-gradient(to bottom,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);
+ mask-composite:intersect}   /* 四辺を約28pxで溶かす（poster 表示・reduced-motion 時も同じ要素なので有効） */
 #tLogoBox.fallback #tVid,#tLogoBox:not(.fallback) .logo{display:none}
-.logo{font-weight:900;font-size:clamp(40px,13vw,64px);letter-spacing:.02em;line-height:1;margin:0}
-.logo .x{color:var(--mg);margin:0 .06em}
-.logo .b{color:var(--cy)}
+.logo{font-weight:900;font-size:clamp(40px,13vw,64px);letter-spacing:.02em;line-height:1;margin:0;font-style:italic;background:linear-gradient(180deg,#ffd9a0,#ffb35c 30%,#ff4fa3 62%,#b88cff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(255,79,163,.55))}
+.logo .x{margin:0 .06em}
 .ver{margin-top:10px;font-size:14px;color:var(--dim);letter-spacing:.2em}
 .how{margin:30px 0 26px;max-width:340px;font-size:15px;line-height:1.75;color:#c9d2ee}
 .how b{color:var(--gd)}
 .btn{appearance:none;border:0;border-radius:14px;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation}
-.btn.main{width:min(320px,86vw);padding:17px 0;font-size:20px;color:#071021;background:linear-gradient(180deg,#7cf0ff,#2fc6ef);box-shadow:0 6px 0 #1a7f9c,0 10px 30px rgba(69,224,255,.25)}
-.btn.main:active{transform:translateY(4px);box-shadow:0 2px 0 #1a7f9c}
-.btn.sub{width:min(320px,86vw);padding:13px 0;margin-top:14px;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line)}
+.btn.main{width:min(320px,86vw);padding:17px 0;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(70,10,70,.45);background:linear-gradient(135deg,#ff4fa3,#b88cff);box-shadow:0 6px 0 #6d2a86,0 10px 30px rgba(255,79,163,.32)}
+.btn.main:active{transform:translateY(4px);box-shadow:0 2px 0 #6d2a86}
+.btn.sub{width:min(320px,86vw);padding:13px 0;margin-top:14px;font-size:16px;color:var(--ink);background:var(--card);border:1px solid rgba(184,140,255,.38)}
 .btn.sm{padding:10px 0;width:56px;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line)}
 .foot{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:12px;color:#5d6788}
 h2{margin:0 0 6px;font-size:22px}
 .note{font-size:13px;color:var(--dim);line-height:1.7;max-width:340px}
 .offv{font-size:44px;font-weight:900;margin:18px 0 6px;font-variant-numeric:tabular-nums}
 .row{display:flex;gap:8px;justify-content:center;margin:10px 0}
-input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
-#calTap{width:180px;height:180px;border-radius:50%;margin:22px 0 10px;font-size:26px;color:#071021;background:radial-gradient(circle at 50% 35%,#9ff6ff,#2fc6ef);box-shadow:0 0 0 8px rgba(69,224,255,.12)}
+input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
+#calTap{width:180px;height:180px;border-radius:50%;margin:22px 0 10px;font-size:26px;color:#fff;background:radial-gradient(circle at 50% 35%,#ff8cc6,#ff4fa3 55%,#b88cff);box-shadow:0 0 0 8px rgba(255,79,163,.14),0 0 30px rgba(255,79,163,.3)}
 #calTap.hit{transform:scale(.95)}
-.score{font-size:clamp(48px,15vw,72px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1;margin:6px 0 2px;background:linear-gradient(180deg,#fff,#9feaff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.score{font-size:clamp(48px,15vw,72px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1;margin:6px 0 2px;background:linear-gradient(180deg,#fff,#ffcfe8);-webkit-background-clip:text;background-clip:text;color:transparent}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(340px,90vw);margin:16px 0 6px}
-.cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--dim)}
+.cell{background:var(--card);border:1px solid var(--line);box-shadow:0 0 14px rgba(184,140,255,.07);border-radius:12px;padding:9px 12px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--dim)}
 .cell b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .cell.w{grid-column:span 2}
 /* v3.5：リザルト演出（ランク・カウントアップ・バッジ・紙吹雪・段階フェードイン） */
@@ -123,7 +130,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.7</div>
+ <div class="ver">NUMBEAT v3.8</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -778,6 +785,21 @@ const SHOW_KEYS=matchMedia('(pointer:fine)').matches;
 const COL={P:'#ffd24a',G:'#45e0ff',D:'#5dffa8',M:'#ff5a6e'};
 const JTXT={PERFECT:['PERFECT',COL.P],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],MISS:['MISS',COL.M],WRONG:['×  ちがう',COL.M]};
 
+// v3.8：シンセウェーブの配色（レーン：ピンク／紫／オレンジ）
+const PK='#ff4fa3', PU='#b88cff', OR='#ffb35c', LANE_RGB=['255,79,163','184,140,255','255,179,92'], LANE_HEX=[PK,PU,OR];
+// 夕焼けグラデーション（横方向）：ピンク→オレンジ→紫
+function sunsetGrad(x0,x1,a=1){ const g=g2.createLinearGradient(x0,0,x1,0); g.addColorStop(0,`rgba(255,79,163,${a})`); g.addColorStop(0.5,`rgba(255,179,92,${a})`); g.addColorStop(1,`rgba(184,140,255,${a})`); return g; }
+// 背景の透視グリッド（タイトルのグリッド床を控えめに）。線は紫〜ピンク、透明度0.2前後。ノーツ・文字より必ず先（後ろ）に描く
+function drawGrid(st,fieldTop,fever){
+  const hz=fieldTop+(H-fieldTop)*0.30, vx=W/2, depth=H-hz; if(depth<40) return;
+  g2.save(); g2.beginPath(); g2.rect(0,hz,W,H-hz); g2.clip();
+  const sg=g2.createLinearGradient(0,hz,0,H); sg.addColorStop(0,'rgba(184,140,255,0)'); sg.addColorStop(0.35,`rgba(184,140,255,${fever?0.16:0.12})`); sg.addColorStop(1,`rgba(255,79,163,${fever?0.26:0.2})`);
+  g2.strokeStyle=sg; g2.lineWidth=1;
+  for(let i=-10;i<=10;i++){ g2.beginPath(); g2.moveTo(vx+i*W*0.012,hz); g2.lineTo(vx+i*W*0.17,H); g2.stroke(); }   // 消失点へ向かう縦線
+  const ph=st>0?(st/BEAT)%1:0;                                                                                  // 横線は拍に合わせて手前へ流れる
+  for(let k=0;k<14;k++){ const z=(k+1-ph)/14; if(z<=0) continue; const y=hz+depth*Math.pow(z,2.2); g2.beginPath(); g2.moveTo(0,y); g2.lineTo(W,y); g2.stroke(); }
+  g2.restore();
+}
 // レベルバッジの色：Lv1 シアン → 緑 → 黄 → 橙 → 赤 → ピンク → Lv20 紫（色相を回す）
 const lvColor=lv=>`hsl(${Math.round(190-(lv-1)*270/(LV_MAX-1)+360)%360},100%,${lv>=14?68:62}%)`;
 function draw(){
@@ -790,7 +812,7 @@ function draw(){
   const fever=G&&mode==='play'&&bar>=G.feverStart&&bar<G.feverEnd;
   // 背景
   const bg=g2.createLinearGradient(0,0,0,H);
-  if(fever){bg.addColorStop(0,'#2a1d08');bg.addColorStop(1,'#120c18');}else{bg.addColorStop(0,'#111a36');bg.addColorStop(1,'#080b15');}
+  if(fever){bg.addColorStop(0,'#1c0f26');bg.addColorStop(1,'#1d0f1e');}else{bg.addColorStop(0,'#0a0f1b');bg.addColorStop(1,'#141126');}
   g2.fillStyle=bg; g2.fillRect(0,0,W,H);
   OV.classList.toggle('on',mode==='play');
   if(mode!=='play'){ return; }
@@ -799,15 +821,16 @@ function draw(){
   if(st>=-BAR) ensureQuestion(bar+1);  // 1小節前に予告
   const {mx,lw,hud,qTop,qH,fieldTop,lineY,noteH}=L;
   const pulse=st>=0?Math.max(0,1-(beatF-beat)*3):0;
-  // レーン
+  drawGrid(st,fieldTop,fever);
+  // レーン（レーンごとのアクセント色）
   for(let i=0;i<3;i++){
     const x=mx+lw*i;
-    const lg=g2.createLinearGradient(0,fieldTop,0,H);lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(1,fever?'rgba(255,210,74,.10)':'rgba(69,224,255,.07)');
+    const lg=g2.createLinearGradient(0,fieldTop,0,H);lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(1,`rgba(${LANE_RGB[i]},${fever?0.12:0.08})`);
     g2.fillStyle=lg; g2.fillRect(x+2,fieldTop,lw-4,H-fieldTop);
     const fl=Math.max(0,1-(now-laneFlash[i])/180);
-    if(fl>0){const hg=g2.createLinearGradient(0,lineY-160,0,H);hg.addColorStop(0,'rgba(255,255,255,0)');hg.addColorStop(1,`rgba(${fever?'255,210,74':'120,235,255'},${0.35*fl})`);g2.fillStyle=hg;g2.fillRect(x+2,lineY-160,lw-4,H-lineY+160);}
+    if(fl>0){const hg=g2.createLinearGradient(0,lineY-160,0,H);hg.addColorStop(0,'rgba(255,255,255,0)');hg.addColorStop(1,`rgba(${LANE_RGB[i]},${0.38*fl})`);g2.fillStyle=hg;g2.fillRect(x+2,lineY-160,lw-4,H-lineY+160);}
   }
-  g2.strokeStyle='rgba(255,255,255,.07)';g2.lineWidth=1;
+  g2.strokeStyle='rgba(184,140,255,0.25)';g2.lineWidth=1;
   for(let i=1;i<3;i++){const x=mx+lw*i;g2.beginPath();g2.moveTo(x,fieldTop);g2.lineTo(x,H);g2.stroke();}
   // 拍の線（ノーツと同じ速さで流れ、4拍目の線がラインに重なる瞬間＝答える瞬間）
   { const tr=lineY-fieldTop, k0=Math.ceil(st/BEAT), k1=Math.floor((st+3*BEAT)/BEAT);
@@ -815,13 +838,13 @@ function draw(){
       const b4=(k%4===3)&&isQuestionBar(Math.floor(k/4)); const a=Math.min(1,(y-fieldTop)/60);
       g2.fillStyle=b4?`rgba(255,79,163,${0.30*a})`:`rgba(255,255,255,${0.06*a})`; g2.fillRect(mx+2,y-(b4?1:0.5),W-mx*2-4,b4?2:1);} }
   // 判定ライン
-  const lc=fever?'255,210,74':'69,224,255';
-  g2.fillStyle=`rgba(${lc},${0.18+0.25*pulse})`; g2.fillRect(mx,lineY-6,W-mx*2,12);
-  g2.fillStyle=`rgba(${lc},1)`; g2.fillRect(mx,lineY-1.5,W-mx*2,3);
+  // 判定ライン：ホットピンク＋ネオングロー（フィーバー中は夕焼けグラデーション）
+  g2.fillStyle=fever?sunsetGrad(mx,W-mx,0.22+0.25*pulse):`rgba(255,79,163,${0.18+0.25*pulse})`; g2.fillRect(mx,lineY-6,W-mx*2,12);
+  g2.shadowColor=PK; g2.shadowBlur=14+8*pulse; g2.fillStyle=fever?sunsetGrad(mx,W-mx):PK; g2.fillRect(mx,lineY-1.5,W-mx*2,3); g2.shadowBlur=0;
   // レーン下部（タップ面）
   for(let i=0;i<3;i++){const x=mx+lw*i, fl=Math.max(0,1-(now-laneFlash[i])/160);
     rr(x+6,lineY+12,lw-12,H-lineY-20-SAFE_B,14); g2.fillStyle=`rgba(255,255,255,${0.04+0.16*fl})`; g2.fill();
-    g2.strokeStyle=`rgba(${lc},${0.25+0.5*fl})`; g2.lineWidth=1.5; g2.stroke();
+    g2.strokeStyle=`rgba(${LANE_RGB[i]},${0.25+0.5*fl})`; g2.lineWidth=1.5; g2.stroke();
     if(SHOW_KEYS){g2.fillStyle='rgba(200,215,255,.45)'; g2.font='700 13px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle';
     g2.fillText('DFJ'[i],x+lw/2,lineY+12+(H-lineY-20-SAFE_B)/2);}}
   // ノーツ（現在の小節と直前の小節の余韻）
@@ -841,14 +864,14 @@ function draw(){
     const xs=[],txts=[];
     for(let i=0;i<3;i++){
       const x=mx+lw*i+lw*0.06, w=lw*0.88;
-      let stroke=fever?'#ffd24a':'#45e0ff', fill='rgba(20,30,58,.94)', txt='#ffffff';
+      let stroke=LANE_HEX[i], fill='rgba(24,16,44,.95)', txt='#ffffff';
       if(q.judged){
         if(i===q.correct){stroke='#5dffa8';fill='rgba(30,90,64,.95)';}
         else if(i===q.tapLane){stroke='#ff5a6e';fill='rgba(90,28,40,.95)';}
         else {stroke='rgba(120,130,160,.5)';txt='rgba(255,255,255,.4)';}
       }
       g2.globalAlpha=alpha;
-      g2.shadowColor=stroke; g2.shadowBlur=q.judged&&i===q.correct?18:8;
+      g2.shadowColor=stroke; g2.shadowBlur=q.judged&&i===q.correct?18:(fever?14:8);
       rr(x,y,w,nh,12); g2.fillStyle=fill; g2.fill(); g2.lineWidth=2.5; g2.strokeStyle=stroke; g2.stroke();
       g2.shadowBlur=0;
       if(!dom){ fitText(q.cands[i],w-14,Math.round(nh*(q.cands[i].length<=4?0.58:0.44)));
@@ -869,17 +892,18 @@ function draw(){
     g2.globalAlpha=1;}}
   // HUD
   const prog=Math.max(0,Math.min(1,st/(BARS*BAR)));
-  g2.fillStyle='rgba(255,255,255,.08)';g2.fillRect(0,0,W,3);g2.fillStyle=fever?'#ffd24a':'#45e0ff';g2.fillRect(0,0,W*prog,3);
+  g2.fillStyle='rgba(255,255,255,.08)';g2.fillRect(0,0,W,3);g2.fillStyle=fever?sunsetGrad(0,W):PK;g2.fillRect(0,0,W*prog,3);
   g2.textBaseline='alphabetic';g2.textAlign='left';
   g2.fillStyle='#8b96b8';g2.font='700 11px -apple-system,sans-serif';g2.fillText('SCORE',mx+4,22);
   g2.fillStyle='#fff';g2.font='800 22px -apple-system,sans-serif';g2.fillText(G.score.toLocaleString(),mx+4,44);
   g2.textAlign='right';g2.fillStyle='#8b96b8';g2.font='700 11px -apple-system,sans-serif';g2.fillText('COMBO',W-mx-4,22);
-  g2.fillStyle=G.combo>=FEVER_COMBO?'#ffd24a':'#fff';g2.font='800 22px -apple-system,sans-serif';g2.fillText(G.combo,W-mx-4,44);
+  g2.font='800 22px -apple-system,sans-serif'; { const cw=Math.max(14,g2.measureText(String(G.combo)).width), cg=g2.createLinearGradient(W-mx-4-cw,0,W-mx-4,0); cg.addColorStop(0,PK); cg.addColorStop(1,OR);
+    g2.fillStyle=cg; g2.fillText(G.combo,W-mx-4,44); }   // コンボ数字：ピンク→オレンジ
   const sec=sectionOf(Math.max(0,bar));
   const cx=W/2, innerW=W-mx*2-24;
   // 中央上段：問番号 or フィーバー
   g2.textAlign='center'; g2.textBaseline='alphabetic';
-  if(fever){ g2.fillStyle='#ffd24a'; g2.font='900 12px -apple-system,sans-serif'; g2.fillText(`FEVER ×2  あと${G.feverEnd-bar}`,cx,20); }
+  if(fever){ g2.fillStyle=OR; g2.font='900 12px -apple-system,sans-serif'; g2.fillText(`FEVER ×2  あと${G.feverEnd-bar}`,cx,20); }
   else if(isQuestionBar(bar)){ g2.fillStyle='#8b96b8'; g2.font='700 12px -apple-system,sans-serif'; g2.fillText(`Q ${bar-INTRO+1}/40`,cx,20); }
   // 中央下段：レベル（常時表示）。上がった瞬間＝拡大＋金色、落ちた瞬間＝赤＋揺れ
   { const lf=G.lvFx, age=lf?(now-lf.t)/700:9, a=Math.max(0,1-age);
@@ -893,8 +917,8 @@ function draw(){
     g2.fillText('Lv.'+G.level,0,1); g2.shadowBlur=0; g2.restore();
   }
   // 問題エリア
-  rr(mx,qTop,W-mx*2,qH,18); g2.fillStyle=fever?'rgba(60,44,10,.65)':'rgba(20,28,54,.75)'; g2.fill();
-  g2.strokeStyle=fever?'rgba(255,210,74,.55)':'rgba(69,224,255,.22)'; g2.lineWidth=1.5; g2.stroke();
+  rr(mx,qTop,W-mx*2,qH,18); g2.fillStyle=fever?'rgba(44,16,40,.78)':'rgba(22,16,44,.78)'; g2.fill();
+  if(fever){ g2.shadowColor=PK; g2.shadowBlur=16; } g2.strokeStyle=fever?sunsetGrad(mx,W-mx,0.75):'rgba(184,140,255,.30)'; g2.lineWidth=fever?2:1.5; g2.stroke(); g2.shadowBlur=0;
   const cq=isQuestionBar(bar)?Q[bar]:null;
   g2.textAlign='center'; g2.textBaseline='middle';
   const qDom=!!(cq&&qMath(cq).t);
@@ -910,7 +934,7 @@ function draw(){
     const n=INTRO-bar; fitText('READY',innerW,40,'900'); g2.fillStyle='#fff'; g2.fillText(n>1?'READY':'GO!',cx,qTop+qH*0.36);
     g2.font='700 14px -apple-system,sans-serif'; g2.fillStyle='#8b96b8'; g2.fillText(`1問目まで ${n} 小節`,cx,qTop+qH*0.60);
   }else if(sec==='outro'||sec==='end'){
-    fitText('FINISH',innerW,40,'900'); g2.fillStyle='#ffd24a'; g2.fillText('FINISH!',cx,qTop+qH*0.45);
+    fitText('FINISH',innerW,40,'900'); g2.fillStyle=OR; g2.fillText('FINISH!',cx,qTop+qH*0.45);
   }
   // v3.2：予告（次の問題の表示）は廃止。次の問題を前もって作る仕組みは内部でそのまま
   // レベル変化のお知らせ（フィールド上部）
@@ -921,7 +945,9 @@ function draw(){
   const by=qTop+qH+14, gap=Math.min(48,W*0.11);
   for(let i=0;i<4;i++){const x=cx+(i-1.5)*gap, on=st>=0&&i===beat, ans=i===3&&isQuestionBar(bar);
     g2.beginPath(); g2.arc(x,by,on?7:5,0,Math.PI*2);
-    g2.fillStyle=on?(ans?'#ff4fa3':(fever?'#ffd24a':'#45e0ff')):(i===3?'rgba(255,79,163,.35)':'rgba(255,255,255,.18)'); g2.fill();}
+    g2.fillStyle=on?(ans?PK:(fever?OR:PU)):(i===3?'rgba(255,79,163,.35)':'rgba(255,255,255,.18)'); g2.fill();}
+  // フィーバー中：画面の枠に夕焼けグラデーションのグロー
+  if(fever){ const fa=0.55+0.3*pulse; g2.save(); g2.shadowColor=PK; g2.shadowBlur=18; g2.lineWidth=3; g2.strokeStyle=sunsetGrad(0,W,fa); g2.strokeRect(1.5,1.5,W-3,H-3); g2.restore(); }
 }
 requestAnimationFrame(draw);
 
