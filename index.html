@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3.6</title>
+<title>NUMBEAT v3.7</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
@@ -18,6 +18,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px 22px calc(24px + env(safe-area-inset-bottom,0px));
  background:radial-gradient(120% 80% at 50% 0%,#18224a 0%,var(--bg) 60%);text-align:center;z-index:5}
 .screen.on{display:flex}
+/* v3.7：タイトルのロゴ動画（16:9、横幅いっぱい・最大560px）。失敗時はテキストロゴに切り替え */
+#tLogoBox{width:min(560px,100%);display:flex;justify-content:center}
+#tVid{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:transparent}
+#tLogoBox.fallback #tVid,#tLogoBox:not(.fallback) .logo{display:none}
 .logo{font-weight:900;font-size:clamp(40px,13vw,64px);letter-spacing:.02em;line-height:1;margin:0}
 .logo .x{color:var(--mg);margin:0 .06em}
 .logo .b{color:var(--cy)}
@@ -93,8 +97,33 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 <div id="safe"></div>
 
 <section id="title" class="screen on">
- <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3.6</div>
+ <div id="tLogoBox">
+  <video id="tVid" autoplay muted loop playsinline preload="auto" poster="poster.webp" aria-label="NUMBEAT">
+   <source src="title-loop.webm" type="video/webm">
+   <source src="title-loop.mp4" type="video/mp4">
+  </video>
+  <h1 class="logo"><span class="b">NUM</span>BEAT</h1>
+ </div>
+ <script>
+ // v3.7：ロゴ動画の制御。読み込み・再生の失敗時はテキストロゴ、reduced-motion では poster の静止画のみ
+ (function(){ const box=document.getElementById('tLogoBox'), v=document.getElementById('tVid');
+  const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)');
+  const fail=()=>{ box.classList.add('fallback'); try{v.pause();}catch(e){} };
+  const srcs=v.querySelectorAll('source'); srcs[srcs.length-1].addEventListener('error',fail);   // 全ソースが読めない
+  v.addEventListener('error',fail);
+  const reduced=()=>!!(RM&&RM.matches);
+  window.titleVideo=function(on){ // タイトル画面の表示・非表示に合わせて再生／停止（プレイ中はデコードしない）
+   if(box.classList.contains('fallback')) return;
+   if(!on){ v.pause(); v.style.visibility='hidden'; return; }
+   v.style.visibility='';
+   if(reduced()){ v.pause(); return; }
+   const pr=v.play(); if(pr&&pr.catch) pr.catch(e=>{ if(e&&e.name!=='NotAllowedError'&&e.name!=='AbortError') fail(); });  // 自動再生の不許可は poster 表示のまま
+  };
+  if(reduced()){ v.removeAttribute('autoplay'); v.pause(); }
+  if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
+ })();
+ </script>
+ <div class="ver">NUMBEAT v3.7</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -606,7 +635,7 @@ function onLane(lane,perfMs){
 }
 
 /* ===== 進行 ===== */
-function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id));}
+function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id)); if(window.titleVideo) titleVideo(id==='title');}
 function startGame(){
   unlockAudio(); newGame();
   mode='play'; show(null);
@@ -958,7 +987,7 @@ window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},au
   judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
-<!-- ゲーム用アクセス集計ビーコン: beatcalc（BEAT×CALC）用 -->
+<!-- ゲーム用アクセス集計ビーコン: beatcalc（NUMBEAT）用 -->
 <script>
 (function(){try{
 if(location.protocol==='file:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')return;
