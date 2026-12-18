@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.9</title>
+<title>NUMBEAT v3.10</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
-/* v3.9：疑似3Dのゲート表示＋レベル連動の多層BGM。
+/* v3.10：ゲートの脚をなくして浮いたパネルに／レーンを画面下端まで／判定バースト・レーンビーム・粒子の光の演出。
+   v3.9：疑似3Dのゲート表示＋レベル連動の多層BGM。
    v3.8：シンセウェーブ調（濃紺の夜空＋夕焼け（ピンク→オレンジ→紫）＋ネオングリッド）。ゲームの仕組みは変更なし */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
@@ -89,19 +90,17 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 #result.skip .fi,#result.skip .rank.show,#result.skip .badge.show,#result.skip .rank span{animation-delay:0s!important;animation-duration:.01s!important}
 /* v3.3：数式を含む問題文と候補は DOM（HTML＋KaTeX）で canvas の上に重ねる */
 #ov{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;overflow:hidden}
+/* v3.10：光の演出専用の canvas（ゲートの上に重ねる。入力は素通し） */
+#fxc{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 #ov.on{display:block}
 #qbox,.chip{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.1;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
 #qbox{font-weight:900}
 #qbox>span{text-align:center}
 .chip{font-weight:800;transform-origin:0 0}
 /* v3.9：候補は「ゲート」（レーンを塞ぐ半透明のパネル）。位置と大きさは毎フレーム transform（translate＋scale）だけを更新し、中身（KaTeX）は生成時に1回だけ作る */
-.chip.gate{box-sizing:border-box;overflow:visible;border:2.5px solid rgb(var(--lc));border-top-width:5px;border-radius:12px 12px 4px 4px;
+.chip.gate{box-sizing:border-box;overflow:visible;border:2.5px solid rgb(var(--lc));border-radius:10px;   /* v3.10：脚なしの浮いた平たいパネル */
  background:linear-gradient(180deg,rgba(var(--lc),.38) 0%,rgba(22,14,42,.80) 46%,rgba(22,14,42,.80) 78%,rgba(var(--lc),.30) 100%);
  box-shadow:0 0 14px rgba(var(--lc),.6),inset 0 0 12px rgba(var(--lc),.28);text-shadow:0 1px 3px rgba(0,0,0,.7)}
-/* ゲートの脚（パネルの下から地面まで）。高さは --leg（等倍時の px） */
-.chip.gate::before,.chip.gate::after{content:'';position:absolute;top:100%;width:5px;height:var(--leg,20px);background:rgb(var(--lc));box-shadow:0 0 8px rgba(var(--lc),.8);border-radius:0 0 2px 2px}
-.chip.gate::before{left:6%}.chip.gate::after{right:6%}
-.chip.gate.gd::before,.chip.gate.gd::after{box-shadow:none;opacity:.5}
 .chip.gate[data-lane="0"]{--lc:255,79,163}.chip.gate[data-lane="1"]{--lc:184,140,255}.chip.gate[data-lane="2"]{--lc:255,179,92}
 .chip.gate.gc{--lc:93,255,168;background:linear-gradient(180deg,rgba(93,255,168,.55),rgba(20,70,52,.88));box-shadow:0 0 24px rgba(93,255,168,.95),0 0 46px rgba(255,255,255,.35),inset 0 0 20px rgba(93,255,168,.55)}
 .chip.gate.gw{--lc:255,90,110;background:linear-gradient(180deg,rgba(255,90,110,.6),rgba(80,20,34,.9));box-shadow:0 0 26px rgba(255,90,110,.95),inset 0 0 20px rgba(255,90,110,.55)}
@@ -114,6 +113,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 <body>
 <canvas id="cv"></canvas>
 <div id="ov"><div id="qbox" class="mx"></div></div>
+<canvas id="fxc"></canvas>
 <div id="safe"></div>
 
 <section id="title" class="screen on">
@@ -143,7 +143,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.9</div>
+ <div class="ver">NUMBEAT v3.10</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -669,7 +669,7 @@ function songNow(){return songAt(performance.now());}
 function newGame(){
   G={score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
      level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0};
-  Q=[];fx=[];
+  Q=[];fx=[];PT=[];
 }
 function judgeAt(lane,st){
   const bar=Math.floor((st+BAR/2)/BAR);
@@ -690,6 +690,7 @@ function judgeAt(lane,st){
     if(G.combo%FEVER_COMBO===0 && !(q.bar+1>=G.feverStart&&q.bar+1<G.feverEnd)){ G.feverStart=q.bar+1; G.feverEnd=q.bar+1+FEVER_BARS; fx.push({k:'fever',t:performance.now()}); }
   }else{ q.res='MISS'; q.pts=0; G.M++; G.combo=0; levelDown(q); }
   G.score+=q.pts; G.lastJudge={q,t:performance.now()};
+  if(mode==='play'&&q.pts>0) burst(lane,q.res,fever);   // v3.10：判定バースト（ミス・誤答では出さない）
   reconcileNext(q);
   return q;
 }
@@ -810,11 +811,11 @@ document.getElementById('result').addEventListener('pointerdown',()=>{ if(RES&&R
 addEventListener('resize',()=>{ if(mode==='result') resultFit(); });
 
 /* ===== 描画 ===== */
-const cv=document.getElementById('cv'), g2=cv.getContext('2d');
+const cv=document.getElementById('cv'), g2=cv.getContext('2d'), fxc=document.getElementById('fxc'), g3=fxc.getContext('2d'); let fxDirty=true, FXD=1;   // FXD：演出 canvas の解像度（光の粒なので最大1.5倍で十分。重ね合わせの負荷を下げる）
 let W=0,H=0,DPR=1,SAFE_B=0, L={};
 function layout(){
   DPR=Math.min(window.devicePixelRatio||1,3); W=window.innerWidth; H=window.innerHeight;
-  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); FXD=Math.min(DPR,1.5); fxc.width=Math.round(W*FXD); fxc.height=Math.round(H*FXD); fxDirty=true;
   SAFE_B=document.getElementById('safe').getBoundingClientRect().height||0;
   const mx=Math.max(8,W*0.03), lw=(W-mx*2)/3;
   const hud=46, qTop=hud+8, qH=Math.max(150,H*0.20);   // v3.2：縦分数の問題文が収まるよう最小を120→150
@@ -839,7 +840,7 @@ function qboxFill(text,innerW,bh){ return QB.dataset.fs=fitEl(QB,texHTML(text).h
 function ovGates(slot,q,w0,h0,rects,alpha,z,states){ // rects[i]={x,y,s}：ゲート左上の画面座標と拡大率
   const row=CH[slot];
   if(chipQ[slot]!==q){ chipQ[slot]=q;   // 生成（差し替え）時だけ中身を作る。寸法は等倍で測る
-    q.cands.forEach((c,i)=>{ row[i].style.transform='none'; chipFill(row[i],c,w0,h0); row[i].style.setProperty('--leg',GATE_LEG(h0)+'px'); }); }
+    q.cands.forEach((c,i)=>{ row[i].style.transform='none'; chipFill(row[i],c,w0,h0); }); }
   for(let i=0;i<3;i++){ const e=row[i], r=rects[i];
     e.style.transform=`translate(${r.x.toFixed(2)}px,${r.y.toFixed(2)}px) scale(${r.s.toFixed(4)})`; e.style.opacity=alpha; e.style.zIndex=z;
     const st=states[i]; if(e._st!==st){ e.classList.remove('gc','gw','gd'); if(st) e.classList.add(st); e._st=st; } }
@@ -863,7 +864,6 @@ function sunsetGrad(x0,x1,a=1){ const g=g2.createLinearGradient(x0,0,x1,0); g.ad
 // v3.9：斜め見下ろしの疑似3D。τ＝判定時刻までの残り拍数。地面上の奥行きは時間に線形（等速で接近）、画面へは透視投影
 //   s(τ)=1/(1+K·τ)：判定ラインで s=1、奥ほど小さく・消失点に近い。y=vpY+(lineY−vpY)·s、x=W/2+X·s（X：判定ライン上での横位置）
 const P3={K:0.40,TMAX:7.0};   // v3.9：K を 0.55→0.40 にして遠くのゲートを大きめに（2拍目で s≈0.56）
-const GATE_LEG=h0=>Math.round(h0*0.32);   // 脚の高さ（パネル高さに比例）
 function projS(tau){ return tau>=0?1/(1+P3.K*tau):1-P3.K*tau; }    // ライン通過後は同じ速さで手前へ（拡大しすぎない）
 function projY(s){ return L.vpY+(L.lineY-L.vpY)*s; }
 function projX(X,s){ return W/2+X*s; }
@@ -872,13 +872,13 @@ const tauOfS=s=>(1/s-1)/P3.K;
 /* v3.9：ステージの静的部分（地平線のグロー・地面・縦グリッド・道路・レーン区切り・ネオンの縁）は
    オフスクリーンに1回だけ描いて毎フレーム転写する（shadowBlur や全面グラデーションを毎フレーム描かない） */
 let stageCache=null;
-function stageGeom(){ const {mx,lw,lineY,vpY}=L, RX=W/2-mx, sFar=0.03; return {cx:W/2,RX,sFar,yF:projY(sFar),sMax:(H-vpY)/(lineY-vpY)}; }
+function stageGeom(){ const {mx,lw,lineY,vpY}=L, RX=W/2-mx, sFar=0.03, sMax=(H-vpY)/(lineY-vpY); return {cx:W/2,RX,sFar,yF:projY(sFar),sMax,yN:H}; }   // v3.10：道路は画面下端（sMax）まで
 function buildStage(fever){
   const key=`${W}x${H}@${DPR}|${L.vpY}|${L.lineY}|${fever?1:0}`;
   if(stageCache&&stageCache.key===key) return stageCache.cv;
   const cv=(stageCache&&stageCache.cv)||document.createElement('canvas'); cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
   const g=cv.getContext('2d'); g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,W,H);
-  const {lw,lineY,vpY,fieldTop}=L, {cx,RX,sFar,yF,sMax}=stageGeom();
+  const {lw,lineY,vpY,fieldTop}=L, {cx,RX,sFar,yF,sMax,yN}=stageGeom();
   // 地平線のグロー
   const hg=g.createRadialGradient(cx,vpY,0,cx,vpY,W*0.8);
   hg.addColorStop(0,fever?'rgba(255,150,110,.34)':'rgba(255,79,163,.20)'); hg.addColorStop(0.45,fever?'rgba(255,79,163,.12)':'rgba(184,140,255,.07)'); hg.addColorStop(1,'rgba(184,140,255,0)');
@@ -889,15 +889,17 @@ function buildStage(fever){
   g.strokeStyle=stageGridGrad(g,fever); g.lineWidth=1; g.beginPath();
   for(let j=-14;j<=14;j++){ const X=j*lw*0.5; g.moveTo(cx,vpY); g.lineTo(projX(X,sMax),H); } g.stroke();
   // 道路（3レーン）：ラインまでの台形
-  g.beginPath(); g.moveTo(projX(-RX,sFar),yF); g.lineTo(projX(RX,sFar),yF); g.lineTo(projX(RX,1),lineY); g.lineTo(projX(-RX,1),lineY); g.closePath();
+  g.beginPath(); g.moveTo(projX(-RX,sFar),yF); g.lineTo(projX(RX,sFar),yF); g.lineTo(projX(RX,sMax),yN); g.lineTo(projX(-RX,sMax),yN); g.closePath();
   const rg=g.createLinearGradient(0,yF,0,lineY); rg.addColorStop(0,'rgba(16,10,34,0)'); rg.addColorStop(1,'rgba(16,10,34,.62)'); g.fillStyle=rg; g.fill();
   for(let i=0;i<3;i++){ const lg=g.createLinearGradient(0,yF,0,lineY); lg.addColorStop(0,`rgba(${LANE_RGB[i]},0)`); lg.addColorStop(1,`rgba(${LANE_RGB[i]},${fever?0.13:0.08})`);
     laneQuad(g,i); g.fillStyle=lg; g.fill(); }
+  // 判定ラインより手前は少し暗く（判定ゾーンと区別）
+  g.beginPath(); g.moveTo(projX(-RX,1),lineY); g.lineTo(projX(RX,1),lineY); g.lineTo(projX(RX,sMax),yN); g.lineTo(projX(-RX,sMax),yN); g.closePath(); g.fillStyle='rgba(6,3,14,.38)'; g.fill();
   // レーン区切り（紫）と道路の縁（ピンクのネオン）
   g.lineWidth=1; g.strokeStyle='rgba(184,140,255,0.25)'; g.beginPath();
-  for(const X of [-RX+lw,-RX+2*lw]){ g.moveTo(projX(X,sFar),yF); g.lineTo(projX(X,1),lineY); } g.stroke();
-  g.shadowColor=PK; g.shadowBlur=8; g.lineWidth=2; { const eg=g.createLinearGradient(0,yF,0,lineY); eg.addColorStop(0,'rgba(255,79,163,0)'); eg.addColorStop(0.5,fever?'rgba(255,179,92,.6)':'rgba(255,79,163,.4)'); eg.addColorStop(1,fever?'rgba(255,79,163,.85)':'rgba(255,79,163,.6)'); g.strokeStyle=eg; } g.beginPath();
-  for(const X of [-RX,RX]){ g.moveTo(projX(X,sFar),yF); g.lineTo(projX(X,1),lineY); } g.stroke(); g.shadowBlur=0;
+  for(const X of [-RX+lw,-RX+2*lw]){ g.moveTo(projX(X,sFar),yF); g.lineTo(projX(X,sMax),yN); } g.stroke();
+  g.shadowColor=PK; g.shadowBlur=8; g.lineWidth=2; { const eg=g.createLinearGradient(0,yF,0,yN); eg.addColorStop(0,'rgba(255,79,163,0)'); eg.addColorStop(0.5,fever?'rgba(255,179,92,.6)':'rgba(255,79,163,.4)'); eg.addColorStop(0.83,fever?'rgba(255,79,163,.85)':'rgba(255,79,163,.6)'); eg.addColorStop(1,fever?'rgba(255,79,163,.5)':'rgba(255,79,163,.35)'); g.strokeStyle=eg; } g.beginPath();
+  for(const X of [-RX,RX]){ g.moveTo(projX(X,sFar),yF); g.lineTo(projX(X,sMax),yN); } g.stroke(); g.shadowBlur=0;
   g.restore();
   stageCache={key,cv}; return cv;
 }
@@ -905,8 +907,8 @@ function stageGridGrad(g,fever){ const gg=g.createLinearGradient(0,L.vpY,0,H);
   if(fever){ gg.addColorStop(0,'rgba(184,140,255,0)'); gg.addColorStop(0.35,'rgba(255,179,92,.26)'); gg.addColorStop(1,'rgba(255,79,163,.34)'); }
   else{ gg.addColorStop(0,'rgba(184,140,255,0)'); gg.addColorStop(0.4,'rgba(184,140,255,.13)'); gg.addColorStop(1,'rgba(255,79,163,.21)'); }
   return gg; }
-function laneQuad(g,i){ const {lw,lineY}=L, {RX,sFar,yF}=stageGeom(), X0=-RX+lw*i, X1=X0+lw;
-  g.beginPath(); g.moveTo(projX(X0+2,sFar),yF); g.lineTo(projX(X1-2,sFar),yF); g.lineTo(projX(X1-2,1),lineY); g.lineTo(projX(X0+2,1),lineY); g.closePath(); }
+function laneQuad(g,i){ const {lw}=L, {RX,sFar,yF,sMax,yN}=stageGeom(), X0=-RX+lw*i, X1=X0+lw;
+  g.beginPath(); g.moveTo(projX(X0+2,sFar),yF); g.lineTo(projX(X1-2,sFar),yF); g.lineTo(projX(X1-2,sMax),yN); g.lineTo(projX(X0+2,sMax),yN); g.closePath(); }
 function drawStage(st,fever,now,pulse){
   const {lineY,vpY,fieldTop}=L, {cx,RX,sFar,yF,sMax}=stageGeom();
   const sc=buildStage(fever); g2.drawImage(sc,0,fieldTop*DPR,sc.width,sc.height-fieldTop*DPR,0,fieldTop,W,H-fieldTop);
@@ -917,8 +919,11 @@ function drawStage(st,fever,now,pulse){
   for(let h=Math.ceil((base+tMin)*2);h<=(base+P3.TMAX+1)*2;h++){ const tau=h/2-base, s=projS(tau), y=projY(s); if(y>H||y<vpY) continue; g2.moveTo(0,y); g2.lineTo(W,y); }
   g2.stroke();
   // タップしたレーンの光
-  for(let i=0;i<3;i++){ const fl=Math.max(0,1-(now-laneFlash[i])/180); if(fl<=0) continue;
-    const lg=g2.createLinearGradient(0,yF,0,lineY); lg.addColorStop(0,`rgba(${LANE_RGB[i]},0)`); lg.addColorStop(1,`rgba(${LANE_RGB[i]},${0.38*fl})`); laneQuad(g2,i); g2.fillStyle=lg; g2.fill(); }
+  // v3.10：レーンビーム（タップしたレーン全体が縦の光の柱になる）
+  for(let i=0;i<3;i++){ const fl=Math.max(0,1-(now-laneFlash[i])/240); if(fl<=0) continue; const e=fl*fl;
+    const lg=g2.createLinearGradient(0,yF,0,H); lg.addColorStop(0,`rgba(${LANE_RGB[i]},0)`); lg.addColorStop(0.55,`rgba(${LANE_RGB[i]},${0.30*e})`);
+    lg.addColorStop((lineY-yF)/(H-yF),`rgba(255,255,255,${0.55*e})`); lg.addColorStop(1,`rgba(${LANE_RGB[i]},${0.35*e})`);
+    g2.globalCompositeOperation='lighter'; laneQuad(g2,i); g2.fillStyle=lg; g2.fill(); g2.globalCompositeOperation='source-over'; }
   // 拍の線（道路の上。4拍目＝答える瞬間の線はピンク）
   for(let k=Math.ceil(base);k<=base+P3.TMAX+4;k++){ const tau=k-base, s=projS(tau), y=projY(s), a=Math.min(1,s*3);
     const b4=(k%4===3)&&isQuestionBar(Math.floor(k/4));
@@ -929,6 +934,63 @@ function drawStage(st,fever,now,pulse){
     for(let i=0;i<14;i++){ const side=i%2?1:-1, X=side*(RX+L.lw*(0.25+((i*0.379)%1)*1.4)), p=(now/380+i*0.137)%1, s0=0.22+p*p*1.25, s1=s0*(1.10+0.35*p);
       g2.moveTo(projX(X,s0),projY(s0)); g2.lineTo(projX(X,s1),projY(s1)); } g2.stroke(); }
   g2.restore();
+}
+/* v3.10：光の演出（canvas パーティクル）。スプライトは1回だけ作り、毎フレームは drawImage だけ（shadowBlur は使わない）。
+   同時に存在するのは最大 PMAX 個（超えたら古いものから消す） */
+const PMAX=120; let PT=[], spr=null, lineFlashT=-1e9, ambT=0;
+const SPR_COL={gold:'255,210,74',white:'255,255,255',green:'93,255,168',red:'255,90,110',l0:'255,79,163',l1:'184,140,255',l2:'255,179,92',sun:'255,150,110'};
+function mkSprite(px,fn){ const c=document.createElement('canvas'); c.width=c.height=Math.ceil(px*DPR); const g=c.getContext('2d'); g.scale(DPR,DPR); fn(g,px); return c; }
+function sprites(){ if(spr&&spr.dpr===DPR) return spr; spr={dpr:DPR,dia:{},glow:{},flash:null};
+  for(const [k,rgb] of Object.entries(SPR_COL)){
+    spr.dia[k]=mkSprite(40,(g,n)=>{ const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2); r.addColorStop(0,`rgba(${rgb},.55)`); r.addColorStop(1,`rgba(${rgb},0)`); g.fillStyle=r; g.fillRect(0,0,n,n);
+      g.beginPath(); g.moveTo(n/2,n*0.2); g.lineTo(n*0.64,n/2); g.lineTo(n/2,n*0.8); g.lineTo(n*0.36,n/2); g.closePath(); g.fillStyle=`rgb(${rgb})`; g.fill();
+      g.beginPath(); g.moveTo(n/2,n*0.33); g.lineTo(n*0.56,n/2); g.lineTo(n/2,n*0.67); g.lineTo(n*0.44,n/2); g.closePath(); g.fillStyle='#fff'; g.fill(); });
+    spr.glow[k]=mkSprite(64,(g,n)=>{ const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2); r.addColorStop(0,`rgba(${rgb},.9)`); r.addColorStop(0.4,`rgba(${rgb},.35)`); r.addColorStop(1,`rgba(${rgb},0)`); g.fillStyle=r; g.fillRect(0,0,n,n); }); }
+  spr.flash=mkSprite(128,(g,n)=>{ const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.18,'rgba(255,248,220,.9)'); r.addColorStop(0.45,'rgba(255,200,90,.35)'); r.addColorStop(1,'rgba(255,150,80,0)'); g.fillStyle=r; g.fillRect(0,0,n,n);
+    g.globalCompositeOperation='lighter'; g.fillStyle='rgba(255,255,255,.55)'; g.beginPath(); g.moveTo(0,n/2); g.lineTo(n/2,n/2-2.5); g.lineTo(n,n/2); g.lineTo(n/2,n/2+2.5); g.fill(); g.beginPath(); g.moveTo(n/2,0); g.lineTo(n/2+2,n/2); g.lineTo(n/2,n); g.lineTo(n/2-2,n/2); g.fill(); });
+  return spr; }
+function pushP(o){ if(PT.length>=PMAX) PT.splice(0,PT.length-PMAX+1); PT.push(o); }
+// パネルの下の反射グロー（レーン色／正解は緑／誤答は赤）
+function gateGlow(cx,yB,w,s,st,alpha){ const sp=sprites(), k=st==='gc'?'green':st==='gw'?'red':'l'+st;
+  g2.globalCompositeOperation='lighter'; g2.globalAlpha=alpha*0.55; const gw=w*1.25, gh=Math.max(4,16*s);
+  g2.drawImage(sp.glow[k],cx-gw/2,yB+2*s-gh/2,gw,gh); g2.globalCompositeOperation='source-over'; g2.globalAlpha=1; }
+// 判定バースト：正解レーンの判定位置から放射状のフラッシュ＋◆の粒子が舞い上がる
+function burst(lane,res,fever){
+  const now=performance.now(), x=L.mx+L.lw*(lane+0.5), y=L.lineY, m=fever?1.35:1;
+  const cfg={PERFECT:{f:170,n:26,v:[280,560],c:['gold','white','gold']},GREAT:{f:110,n:15,v:[220,420],c:['l'+lane,'white']},GOOD:{f:70,n:8,v:[160,280],c:['l'+lane]}}[res];
+  if(!cfg) return;
+  pushP({k:'f',x,y,t0:now,life:260,size:cfg.f*m});
+  const n=Math.round(cfg.n*(fever?1.3:1));
+  for(let j=0;j<n;j++){ const a=-Math.PI/2+(Math.random()*2-1)*1.05, v=(cfg.v[0]+Math.random()*(cfg.v[1]-cfg.v[0]))*(fever?1.15:1);
+    pushP({k:'d',x:x+(Math.random()*2-1)*L.lw*0.25,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:now,life:520+Math.random()*420,size:(res==='PERFECT'?16:res==='GREAT'?13:11)*(0.7+Math.random()*0.6)*m,c:cfg.c[j%cfg.c.length],g:620}); }
+  if(res==='PERFECT') lineFlashT=now;
+}
+// 演出 canvas で描いた範囲（次のフレームにその範囲だけ消す）
+let fxBox=null, fxOn=true;
+function fxMark(x,y,w,h){ if(!fxBox) fxBox=[x,y,x+w,y+h]; else { fxBox[0]=Math.min(fxBox[0],x); fxBox[1]=Math.min(fxBox[1],y); fxBox[2]=Math.max(fxBox[2],x+w); fxBox[3]=Math.max(fxBox[3],y+h); } }
+function fxClear(){ if(fxDirty){ g3.setTransform(1,0,0,1,0,0); g3.clearRect(0,0,fxc.width,fxc.height); fxDirty=false; fxBox=null; return; }
+  if(!fxBox) return; const [x0,y0,x1,y1]=fxBox, px=Math.floor((x0-2)*FXD), py=Math.floor((y0-2)*FXD);
+  g3.setTransform(1,0,0,1,0,0); g3.clearRect(px,py,Math.ceil((x1+2)*FXD)-px,Math.ceil((y1+2)*FXD)-py); fxBox=null; }
+function drawFx(now,fever,layer){
+  const sp=sprites(); g3.setTransform(FXD,0,0,FXD,0,0);
+  if(layer==='line'){ const a=(now-lineFlashT)/260; if(a>=0&&a<1){ const e=1-a, {mx,lineY}=L;   // 判定ラインが白く光る
+      g3.globalCompositeOperation='lighter'; g3.globalAlpha=e; g3.fillStyle='#fff'; g3.fillRect(mx,lineY-1.5-3*e,W-mx*2,3+6*e);
+      g3.globalAlpha=e*0.8; g3.drawImage(sp.glow.white,mx-20,lineY-30*e-6,W-mx*2+40,60*e+12); g3.globalCompositeOperation='source-over'; g3.globalAlpha=1;
+      fxMark(mx-20,lineY-30*e-6,W-mx*2+40,60*e+12); }
+    return; }
+  // フィーバー中：フィールドに粒子が漂う（ゲートの下＝メイン canvas に描く）
+  if(fever&&mode==='play'){ const amb=PT.reduce((n,p)=>n+(p.k==='a'),0); ambT+=1;
+    if(amb<18&&ambT%4===0){ const y=L.vpY+Math.random()*(H-L.vpY);
+      pushP({k:'a',x:Math.random()*W,y,vx:(Math.random()*2-1)*12,vy:-(25+Math.random()*45),t0:now,life:1800+Math.random()*1400,size:6+Math.random()*7,c:['l0','l2','sun','gold'][Math.floor(Math.random()*4)],g:0,ph:Math.random()*6}); } }
+  if(!PT.length) return;
+  g2.globalCompositeOperation=g3.globalCompositeOperation='lighter';
+  let w=0;
+  for(const p of PT){ const age=now-p.t0; if(age<0||age>=p.life) continue; PT[w++]=p; const u=age/p.life, t=age/1000;
+    if(p.k==='f'){ const e=1-u, z=p.size*(0.6+0.6*Math.sqrt(u)); g3.globalAlpha=e*e; g3.drawImage(sp.flash,p.x-z,p.y-z*0.62,z*2,z*1.24); fxMark(p.x-z,p.y-z*0.62,z*2,z*1.24); continue; }
+    const x=p.x+p.vx*t, y=p.y+p.vy*t+0.5*p.g*t*t, g=p.k==='a'?g2:g3;
+    const al=p.k==='a'?Math.min(1,u*4)*(1-u)*(0.55+0.45*Math.sin(p.ph+age/160)):(1-u)*(u<0.08?u/0.08:1), z=p.size*(p.k==='a'?1:(1-0.4*u));
+    g.globalAlpha=Math.max(0,al); g.drawImage(sp.dia[p.c],x-z,y-z,z*2,z*2); if(g===g3) fxMark(x-z,y-z,z*2,z*2); }
+  PT.length=w; g2.globalAlpha=g3.globalAlpha=1; g2.globalCompositeOperation=g3.globalCompositeOperation='source-over';
 }
 // レベルバッジの色：Lv1 シアン → 緑 → 黄 → 橙 → 赤 → ピンク → Lv20 紫（色相を回す）
 const lvColor=lv=>`hsl(${Math.round(190-(lv-1)*270/(LV_MAX-1)+360)%360},100%,${lv>=14?68:62}%)`;
@@ -945,6 +1007,8 @@ function draw(){
   if(fever){bg.addColorStop(0,'#1c0f26');bg.addColorStop(1,'#1d0f1e');}else{bg.addColorStop(0,'#0a0f1b');bg.addColorStop(1,'#141126');}
   g2.fillStyle=bg; g2.fillRect(0,0,W,H);
   OV.classList.toggle('on',mode==='play');
+  fxClear();   // 演出 canvas は前のフレームで描いた範囲だけ消す
+  { const busy=PT.some(p=>p.k!=='a')||now-lineFlashT<260; if(busy!==fxOn){ fxOn=busy; fxc.style.visibility=busy?'visible':'hidden'; } }   // 演出がない間は重ね合わせ自体を止める
   if(mode!=='play'){ return; }
   if(st>=0) checkMisses(st);
   if(st>=0&&isQuestionBar(bar)){ ensureQuestion(bar); markPresented(bar); }
@@ -955,12 +1019,10 @@ function draw(){
   // 判定ライン：ホットピンク＋ネオングロー（フィーバー中は夕焼けグラデーション）
   g2.fillStyle=fever?sunsetGrad(mx,W-mx,0.22+0.25*pulse):`rgba(255,79,163,${0.18+0.25*pulse})`; g2.fillRect(mx,lineY-6,W-mx*2,12);
   g2.shadowColor=PK; g2.shadowBlur=14+8*pulse; g2.fillStyle=fever?sunsetGrad(mx,W-mx):PK; g2.fillRect(mx,lineY-1.5,W-mx*2,3); g2.shadowBlur=0;
-  // レーン下部（タップ面）
-  for(let i=0;i<3;i++){const x=mx+lw*i, fl=Math.max(0,1-(now-laneFlash[i])/160);
-    rr(x+6,lineY+12,lw-12,H-lineY-20-SAFE_B,14); g2.fillStyle=`rgba(255,255,255,${0.04+0.16*fl})`; g2.fill();
-    g2.strokeStyle=`rgba(${LANE_RGB[i]},${0.25+0.5*fl})`; g2.lineWidth=1.5; g2.stroke();
-    if(SHOW_KEYS){g2.fillStyle='rgba(200,215,255,.45)'; g2.font='700 13px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle';
-    g2.fillText('DFJ'[i],x+lw/2,lineY+12+(H-lineY-20-SAFE_B)/2);}}
+  // v3.10：独立したタップパッドは廃止（レーン自体がタップ領域。PCではキー名だけ薄く表示）
+  if(SHOW_KEYS){ g2.fillStyle='rgba(200,215,255,.40)'; g2.font='700 13px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle';
+    const sm=(L.lineY-L.vpY)? (((lineY+H-SAFE_B)/2)-L.vpY)/(lineY-L.vpY):1; for(let i=0;i<3;i++) g2.fillText('DFJ'[i],projX(mx+lw*(i+0.5)-W/2,sm),(lineY+H-SAFE_B)/2); }
+  drawFx(now,fever,'line');   // 判定ラインの白い爆発
   // ゲート（候補）：今の問題＋奥にもう1組（次の問題）。最大2組＝6枚。判定時刻（target）に足元が判定ラインへちょうど届く
   const used=[false,false];
   L.notes=[];                                // 検品用：このフレームのゲートの位置
@@ -969,24 +1031,30 @@ function draw(){
   for(const b of [bar-1,bar,bar+1]){ const q=Q[b]; if(!q) continue;
     const tau=(q.target-st)/BEAT; if(tau>P3.TMAX) continue;
     let alpha=Math.min(1,(P3.TMAX-tau)/0.6);
-    if(q.judged){ const after=st-q.target; if(after>0.05) alpha*=Math.max(0,1-(after-0.05)/0.45); }
-    if(tau<-1.4) alpha=0;
+    { const past=st-q.target; if(past>0.03) alpha*=Math.max(0,1-(past-0.03)/0.22); }   // v3.10：判定ラインを過ぎたらすぐ消す（手前で巨大化させない）
     if(alpha<=0) continue;
     sets.push({b,q,tau,alpha}); }
   if(sets.length>2) sets.splice(sets.findIndex(o=>o.b===bar+1),1);   // 通り抜け中の組があるうちは、奥の組はまだ出さない
   for(const o of sets){ const {b,q,tau}=o; if(q._g0===undefined) q._g0=now;
     const alpha=o.alpha*Math.min(1,(now-q._g0)/250);                 // 出現はふわっと
-    const s=projS(tau), yB=projY(s), h0=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), hT=h0+GATE_LEG(h0), rects=[], states=[];   // hT：パネル＋脚（足元＝地面）
-    for(let i=0;i<3;i++){ const X=mx+lw*(i+0.5)-W/2, w=gw0*s, h=hT*s, x=projX(X,s)-w/2, y=yB-h;
+    const s=projS(tau), yB=projY(s), h0=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), rects=[], states=[];   // パネルの下端＝地面の位置（target で判定ライン）
+    for(let i=0;i<3;i++){ const X=mx+lw*(i+0.5)-W/2, w=gw0*s, h=h0*s, x=projX(X,s)-w/2, y=yB-h;
       rects.push({x,y,s}); L.notes.push({bar:b,i,x,y,w,h,s,tau,bottom:yB,dom:true});
-      states.push(!q.judged?'':i===q.correct?'gc':i===q.tapLane?'gw':'gd'); }
-    const sl=b&1; used[sl]=true; ovGates(sl,q,gw0,h0,rects,alpha.toFixed(3),b===bar-1?3:b===bar?2:1,states); }
+      const stt=!q.judged?'':i===q.correct?'gc':i===q.tapLane?'gw':'gd'; states.push(stt);
+      if(stt!=='gd') gateGlow(projX(X,s),yB,w,s,stt?stt:i,alpha); }   // パネルの下の薄い反射グロー（浮遊感）
+    g2.globalAlpha=1; const sl=b&1; used[sl]=true; ovGates(sl,q,gw0,h0,rects,alpha.toFixed(3),b===bar-1?3:b===bar?2:1,states); }
   for(const sl of [0,1]) if(!used[sl]) ovHideChips(sl);
   // 判定表示
-  if(G.lastJudge){const a=(now-G.lastJudge.t)/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
-    const gh=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), y=lineY-gh-GATE_LEG(gh)-26-a*14; g2.globalAlpha=1-a*a;
-    const s=fitText(tx,W*0.8,34,'900'); g2.fillStyle=c; g2.textAlign='center'; g2.textBaseline='middle';
-    g2.shadowColor=c; g2.shadowBlur=14; g2.fillText(tx,W/2,y); g2.shadowBlur=0;
+  drawFx(now,fever,'p');   // バースト・粒子
+  if(G.lastJudge){const ms=now-G.lastJudge.t, a=ms/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
+    const gh=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), y=lineY-gh-34-a*14; g2.globalAlpha=1-a*a;
+    // v3.10：拡大ポップ（0.6→1.25→1、正解のみ）＋グロー
+    const good=q.res==='PERFECT'||q.res==='GREAT'||q.res==='GOOD', u=Math.min(1,ms/170), pop=good?(u<0.55?0.6+0.65*(u/0.55):1.25-0.25*((u-0.55)/0.45)):1;
+    const s=fitText(tx,W*0.8/(good?1.25:1),34,'900'); g2.fillStyle=c; g2.textAlign='center'; g2.textBaseline='middle';
+    g2.save(); g2.translate(W/2,y); g2.scale(pop,pop);
+    g2.shadowColor=c; g2.shadowBlur=good?22:14; g2.fillText(tx,0,0);
+    if(q.res==='PERFECT'){ g2.shadowBlur=0; g2.globalAlpha*=0.55*(1-u*0.6); g2.fillStyle='#fff'; g2.fillText(tx,0,-1); }
+    g2.restore(); g2.globalAlpha=1-a*a; g2.shadowBlur=0;
     let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
     if(q.noTap) sub='タップなし';
     if(sub){g2.font='700 15px -apple-system,sans-serif';g2.fillStyle='rgba(255,255,255,.85)';g2.fillText(sub,W/2,y+28);}
@@ -1111,7 +1179,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},get PT(){return PT;},burst,initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
 <!-- ゲーム用アクセス集計ビーコン: beatcalc（NUMBEAT）用 -->
