@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.10</title>
+<title>NUMBEAT v3.11</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
-/* v3.10：ゲートの脚をなくして浮いたパネルに／レーンを画面下端まで／判定バースト・レーンビーム・粒子の光の演出。
+/* v3.11：Perfect は光の柱／コンボ数をプレイフィールド右側に大きく表示（右上の小さい表示は削除）。
+   v3.10：ゲートの脚をなくして浮いたパネルに／レーンを画面下端まで／判定バースト・レーンビーム・粒子の光の演出。
    v3.9：疑似3Dのゲート表示＋レベル連動の多層BGM。
    v3.8：シンセウェーブ調（濃紺の夜空＋夕焼け（ピンク→オレンジ→紫）＋ネオングリッド）。ゲームの仕組みは変更なし */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -143,7 +144,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.10</div>
+ <div class="ver">NUMBEAT v3.11</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -946,6 +947,16 @@ function sprites(){ if(spr&&spr.dpr===DPR) return spr; spr={dpr:DPR,dia:{},glow:
       g.beginPath(); g.moveTo(n/2,n*0.2); g.lineTo(n*0.64,n/2); g.lineTo(n/2,n*0.8); g.lineTo(n*0.36,n/2); g.closePath(); g.fillStyle=`rgb(${rgb})`; g.fill();
       g.beginPath(); g.moveTo(n/2,n*0.33); g.lineTo(n*0.56,n/2); g.lineTo(n/2,n*0.67); g.lineTo(n*0.44,n/2); g.closePath(); g.fillStyle='#fff'; g.fill(); });
     spr.glow[k]=mkSprite(64,(g,n)=>{ const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2); r.addColorStop(0,`rgba(${rgb},.9)`); r.addColorStop(0.4,`rgba(${rgb},.35)`); r.addColorStop(1,`rgba(${rgb},0)`); g.fillStyle=r; g.fillRect(0,0,n,n); }); }
+  // v3.11：Perfect の光の柱（下＝判定ライン側が白い芯、上へ行くほどレーン色→透明。上がやや広がる台形）
+  spr.pillar={};
+  for(const k of ['l0','l1','l2']){ const rgb=SPR_COL[k], PW=96, PH=256, c=document.createElement('canvas'); c.width=Math.ceil(PW*DPR); c.height=Math.ceil(PH*DPR);
+    const g=c.getContext('2d'); g.scale(DPR,DPR); const b0=PW*0.11, b1=PW*0.89;   // 下辺（=レーン幅）は幅の78%、上辺は全幅
+    const vg=g.createLinearGradient(0,PH,0,0); vg.addColorStop(0,'rgba(255,255,255,1)'); vg.addColorStop(0.10,'rgba(245,245,255,.92)'); vg.addColorStop(0.30,`rgba(${rgb},.62)`); vg.addColorStop(0.62,`rgba(${rgb},.24)`); vg.addColorStop(1,`rgba(${rgb},0)`);
+    g.beginPath(); g.moveTo(b0,PH); g.lineTo(b1,PH); g.lineTo(PW,0); g.lineTo(0,0); g.closePath(); g.fillStyle=vg; g.fill();
+    // 縁を明るく（参考画像の、柱の両端が光る感じ）
+    const eg=g.createLinearGradient(0,PH,0,0); eg.addColorStop(0,'rgba(255,255,255,.9)'); eg.addColorStop(0.45,`rgba(${rgb},.45)`); eg.addColorStop(1,`rgba(${rgb},0)`);
+    g.strokeStyle=eg; g.lineWidth=3; g.beginPath(); g.moveTo(b0+1.5,PH); g.lineTo(1.5,0); g.moveTo(b1-1.5,PH); g.lineTo(PW-1.5,0); g.stroke();
+    spr.pillar[k]=c; }
   spr.flash=mkSprite(128,(g,n)=>{ const r=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.18,'rgba(255,248,220,.9)'); r.addColorStop(0.45,'rgba(255,200,90,.35)'); r.addColorStop(1,'rgba(255,150,80,0)'); g.fillStyle=r; g.fillRect(0,0,n,n);
     g.globalCompositeOperation='lighter'; g.fillStyle='rgba(255,255,255,.55)'; g.beginPath(); g.moveTo(0,n/2); g.lineTo(n/2,n/2-2.5); g.lineTo(n,n/2); g.lineTo(n/2,n/2+2.5); g.fill(); g.beginPath(); g.moveTo(n/2,0); g.lineTo(n/2+2,n/2); g.lineTo(n/2,n); g.lineTo(n/2-2,n/2); g.fill(); });
   return spr; }
@@ -957,7 +968,8 @@ function gateGlow(cx,yB,w,s,st,alpha){ const sp=sprites(), k=st==='gc'?'green':s
 // 判定バースト：正解レーンの判定位置から放射状のフラッシュ＋◆の粒子が舞い上がる
 function burst(lane,res,fever){
   const now=performance.now(), x=L.mx+L.lw*(lane+0.5), y=L.lineY, m=fever?1.35:1;
-  const cfg={PERFECT:{f:170,n:26,v:[280,560],c:['gold','white','gold']},GREAT:{f:110,n:15,v:[220,420],c:['l'+lane,'white']},GOOD:{f:70,n:8,v:[160,280],c:['l'+lane]}}[res];
+  if(res==='PERFECT'){ pushP({k:'c',lane,t0:now,life:460,fever}); lineFlashT=now; return; }   // v3.11：Perfect は光の柱だけ
+  const cfg={GREAT:{f:110,n:15,v:[220,420],c:['l'+lane,'white']},GOOD:{f:70,n:8,v:[160,280],c:['l'+lane]}}[res];
   if(!cfg) return;
   pushP({k:'f',x,y,t0:now,life:260,size:cfg.f*m});
   const n=Math.round(cfg.n*(fever?1.3:1));
@@ -965,6 +977,24 @@ function burst(lane,res,fever){
     pushP({k:'d',x:x+(Math.random()*2-1)*L.lw*0.25,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:now,life:520+Math.random()*420,size:(res==='PERFECT'?16:res==='GREAT'?13:11)*(0.7+Math.random()*0.6)*m,c:cfg.c[j%cfg.c.length],g:620}); }
   if(res==='PERFECT') lineFlashT=now;
 }
+// v3.11：コンボ数の大きな表示（右寄り・中段より上。2以上のときだけ。増えるたびにポップ）
+let comboSeen=0, comboPopT=-1e9, comboCache=null;
+// 「COMBO」＋数字（グロー込み）は値・フィーバー・画面サイズが変わったときだけオフスクリーンに描き、毎フレームは転写するだけ
+function comboImage(c,fever,fs){ const key=`${c}|${fever?1:0}|${fs}|${DPR}`; if(comboCache&&comboCache.key===key) return comboCache;
+  const pad=28, cw=Math.ceil(fs*0.62*String(c).length+fs*0.5+pad*2), ch=Math.ceil(fs*1.0+22+pad*2);
+  const cv2=(comboCache&&comboCache.cv)||document.createElement('canvas'); cv2.width=Math.ceil(cw*DPR); cv2.height=Math.ceil(ch*DPR);
+  const g=cv2.getContext('2d'); g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,cw,ch); g.textAlign='right'; g.textBaseline='alphabetic';
+  const x=cw-pad, y=ch-pad;   // 数字のベースライン右端
+  g.font='800 13px -apple-system,sans-serif'; g.fillStyle=fever?'#ffd0a0':'#f3c6ff'; g.shadowColor=PK; g.shadowBlur=8; g.fillText('COMBO',x-2,y-fs*0.80-8);
+  g.font=`900 ${fs}px -apple-system,"Helvetica Neue",sans-serif`;
+  if(fever){ const gr=g.createLinearGradient(0,y-fs*0.75,0,y); gr.addColorStop(0,'#ffffff'); gr.addColorStop(0.45,'#ffd08a'); gr.addColorStop(1,'#ff6fb0'); g.fillStyle=gr; g.shadowColor=OR; g.shadowBlur=22; }
+  else { g.fillStyle='#ffffff'; g.shadowColor='rgba(255,79,163,.95)'; g.shadowBlur=16; }
+  g.fillText(c,x,y);
+  comboCache={key,cv:cv2,cw,ch,ax:x,ay:y}; return comboCache; }
+function drawCombo(now,fever){ const c=G.combo; if(c>comboSeen) comboPopT=now; comboSeen=c; if(c<2) return;
+  const {mx,lineY,vpY}=L, x=W-mx-6, y=vpY+(lineY-vpY)*0.27, u=Math.min(1,(now-comboPopT)/180), pop=1+0.32*(1-u)*(1-u), fs=Math.round(Math.max(44,Math.min(64,W*0.15)));
+  const im=comboImage(c,fever,fs);   // ポップは数字の右下（ベースライン右端）を基準に拡大
+  g2.drawImage(im.cv,x-im.ax*pop,y-im.ay*pop,im.cw*pop,im.ch*pop); }
 // 演出 canvas で描いた範囲（次のフレームにその範囲だけ消す）
 let fxBox=null, fxOn=true;
 function fxMark(x,y,w,h){ if(!fxBox) fxBox=[x,y,x+w,y+h]; else { fxBox[0]=Math.min(fxBox[0],x); fxBox[1]=Math.min(fxBox[1],y); fxBox[2]=Math.max(fxBox[2],x+w); fxBox[3]=Math.max(fxBox[3],y+h); } }
@@ -986,6 +1016,11 @@ function drawFx(now,fever,layer){
   g2.globalCompositeOperation=g3.globalCompositeOperation='lighter';
   let w=0;
   for(const p of PT){ const age=now-p.t0; if(age<0||age>=p.life) continue; PT[w++]=p; const u=age/p.life, t=age/1000;
+    if(p.k==='c'){   // 光の柱：0.08秒で立ち上がり、0.12秒から消えていく
+      const r=Math.min(1,age/80), e=age<120?1:Math.max(0,1-(age-120)/(p.life-120)), lw=L.lw*(p.fever?1.25:1), sw=lw/0.78, sh=(L.lineY-L.vpY)*(p.fever?1.0:0.88)*(0.35+0.65*r), cx=L.mx+L.lw*(p.lane+0.5), yb=L.lineY+4;
+      g3.globalAlpha=e*e*(p.fever?1:0.9); g3.drawImage(sp.pillar['l'+p.lane],cx-sw/2,yb-sh,sw,sh); if(p.fever){ g3.globalAlpha=e*0.5; g3.drawImage(sp.pillar['l'+p.lane],cx-sw*0.4,yb-sh*0.8,sw*0.8,sh*0.8); }
+      g3.globalAlpha=e*(p.fever?1:0.85); const mw=lw*1.7, mh=46*(p.fever?1.3:1); g3.drawImage(sp.glow.white,cx-mw/2,yb-mh*0.62,mw,mh);   // 足元の白いもや
+      fxMark(cx-Math.max(sw,mw)/2,yb-sh,Math.max(sw,mw),sh+mh); continue; }
     if(p.k==='f'){ const e=1-u, z=p.size*(0.6+0.6*Math.sqrt(u)); g3.globalAlpha=e*e; g3.drawImage(sp.flash,p.x-z,p.y-z*0.62,z*2,z*1.24); fxMark(p.x-z,p.y-z*0.62,z*2,z*1.24); continue; }
     const x=p.x+p.vx*t, y=p.y+p.vy*t+0.5*p.g*t*t, g=p.k==='a'?g2:g3;
     const al=p.k==='a'?Math.min(1,u*4)*(1-u)*(0.55+0.45*Math.sin(p.ph+age/160)):(1-u)*(u<0.08?u/0.08:1), z=p.size*(p.k==='a'?1:(1-0.4*u));
@@ -1045,6 +1080,7 @@ function draw(){
     g2.globalAlpha=1; const sl=b&1; used[sl]=true; ovGates(sl,q,gw0,h0,rects,alpha.toFixed(3),b===bar-1?3:b===bar?2:1,states); }
   for(const sl of [0,1]) if(!used[sl]) ovHideChips(sl);
   // 判定表示
+  drawCombo(now,fever);   // v3.11：大きなコンボ数（ゲートより下の層＝ゲートの判読を妨げない）
   drawFx(now,fever,'p');   // バースト・粒子
   if(G.lastJudge){const ms=now-G.lastJudge.t, a=ms/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
     const gh=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), y=lineY-gh-34-a*14; g2.globalAlpha=1-a*a;
@@ -1065,9 +1101,7 @@ function draw(){
   g2.textBaseline='alphabetic';g2.textAlign='left';
   g2.fillStyle='#8b96b8';g2.font='700 11px -apple-system,sans-serif';g2.fillText('SCORE',mx+4,22);
   g2.fillStyle='#fff';g2.font='800 22px -apple-system,sans-serif';g2.fillText(G.score.toLocaleString(),mx+4,44);
-  g2.textAlign='right';g2.fillStyle='#8b96b8';g2.font='700 11px -apple-system,sans-serif';g2.fillText('COMBO',W-mx-4,22);
-  g2.font='800 22px -apple-system,sans-serif'; { const cw=Math.max(14,g2.measureText(String(G.combo)).width), cg=g2.createLinearGradient(W-mx-4-cw,0,W-mx-4,0); cg.addColorStop(0,PK); cg.addColorStop(1,OR);
-    g2.fillStyle=cg; g2.fillText(G.combo,W-mx-4,44); }   // コンボ数字：ピンク→オレンジ
+  // v3.11：右上の小さいコンボ表示は削除（プレイフィールド右側の大きな表示に一本化）
   const sec=sectionOf(Math.max(0,bar));
   const cx=W/2, innerW=W-mx*2-24;
   // 中央上段：問番号 or フィーバー
