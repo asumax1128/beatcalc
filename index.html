@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.8</title>
+<title>NUMBEAT v3.9</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
-/* v3.8：シンセウェーブ調（濃紺の夜空＋夕焼け（ピンク→オレンジ→紫）＋ネオングリッド）。ゲームの仕組みは変更なし */
+/* v3.9：疑似3Dのゲート表示＋レベル連動の多層BGM。
+   v3.8：シンセウェーブ調（濃紺の夜空＋夕焼け（ピンク→オレンジ→紫）＋ネオングリッド）。ゲームの仕組みは変更なし */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,sans-serif;
@@ -92,7 +93,19 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 #qbox,.chip{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.1;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
 #qbox{font-weight:900}
 #qbox>span{text-align:center}
-.chip{font-weight:800;will-change:transform,opacity}
+.chip{font-weight:800;transform-origin:0 0}
+/* v3.9：候補は「ゲート」（レーンを塞ぐ半透明のパネル）。位置と大きさは毎フレーム transform（translate＋scale）だけを更新し、中身（KaTeX）は生成時に1回だけ作る */
+.chip.gate{box-sizing:border-box;overflow:visible;border:2.5px solid rgb(var(--lc));border-top-width:5px;border-radius:12px 12px 4px 4px;
+ background:linear-gradient(180deg,rgba(var(--lc),.38) 0%,rgba(22,14,42,.80) 46%,rgba(22,14,42,.80) 78%,rgba(var(--lc),.30) 100%);
+ box-shadow:0 0 14px rgba(var(--lc),.6),inset 0 0 12px rgba(var(--lc),.28);text-shadow:0 1px 3px rgba(0,0,0,.7)}
+/* ゲートの脚（パネルの下から地面まで）。高さは --leg（等倍時の px） */
+.chip.gate::before,.chip.gate::after{content:'';position:absolute;top:100%;width:5px;height:var(--leg,20px);background:rgb(var(--lc));box-shadow:0 0 8px rgba(var(--lc),.8);border-radius:0 0 2px 2px}
+.chip.gate::before{left:6%}.chip.gate::after{right:6%}
+.chip.gate.gd::before,.chip.gate.gd::after{box-shadow:none;opacity:.5}
+.chip.gate[data-lane="0"]{--lc:255,79,163}.chip.gate[data-lane="1"]{--lc:184,140,255}.chip.gate[data-lane="2"]{--lc:255,179,92}
+.chip.gate.gc{--lc:93,255,168;background:linear-gradient(180deg,rgba(93,255,168,.55),rgba(20,70,52,.88));box-shadow:0 0 24px rgba(93,255,168,.95),0 0 46px rgba(255,255,255,.35),inset 0 0 20px rgba(93,255,168,.55)}
+.chip.gate.gw{--lc:255,90,110;background:linear-gradient(180deg,rgba(255,90,110,.6),rgba(80,20,34,.9));box-shadow:0 0 26px rgba(255,90,110,.95),inset 0 0 20px rgba(255,90,110,.55)}
+.chip.gate.gd{--lc:120,130,160;color:rgba(255,255,255,.45);box-shadow:none}
 .mx>span{display:inline-block}
 .mx .katex{color:inherit}
 .p{color:var(--gd)!important}.g{color:var(--cy)!important}.d{color:var(--ok)!important}.m{color:var(--ng)!important}
@@ -130,7 +143,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.8</div>
+ <div class="ver">NUMBEAT v3.9</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -504,17 +517,32 @@ function reconcileNext(q){
 }
 
 /* ===== オーディオ ===== */
-function initAudio(){
-  if(ctx) return;
-  const AC=window.AudioContext||window.webkitAudioContext;
-  ctx=new AC({latencyHint:'interactive'});
+function initAudio(ctxIn){
+  if(ctx&&!ctxIn) return;
+  if(ctxIn) ctx=ctxIn; else { const AC=window.AudioContext||window.webkitAudioContext; ctx=new AC({latencyHint:'interactive'}); }
   comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;comp.attack.value=0.003;comp.release.value=0.15;
   master=ctx.createGain();master.gain.value=0.9;
+  // v3.9：最終段のソフトクリップ（|x|<0.8 はそのまま、それ以上をなめらかに 0.99 未満へ）＝クリップ防止の保険
+  const clip=ctx.createWaveShaper(), N=2048, cv=new Float32Array(N);
+  for(let i=0;i<N;i++){ const x=i/(N-1)*2-1, a=Math.abs(x); cv[i]=Math.sign(x)*(a<0.8?a:0.8+0.19*Math.tanh((a-0.8)/0.19)); }
+  clip.curve=cv;
   musicLP=ctx.createBiquadFilter();musicLP.type='lowpass';musicLP.frequency.value=4000;musicLP.Q.value=0.6;
   musicBus=ctx.createGain();musicBus.gain.value=0.8;
-  musicBus.connect(musicLP);musicLP.connect(comp);comp.connect(master);master.connect(ctx.destination);
+  musicBus.connect(musicLP);musicLP.connect(comp);comp.connect(master);master.connect(clip);clip.connect(ctx.destination);
   const len=ctx.sampleRate*1;noiseBuf=ctx.createBuffer(1,len,ctx.sampleRate);
   const d=noiseBuf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  // v3.9：センド・エフェクト（生成インパルスのリバーブ／付点8分ディレイ）。常駐ノードはここで作るものだけ
+  const rev=ctx.createConvolver(), rl=Math.floor(ctx.sampleRate*1.3), ir=ctx.createBuffer(2,rl,ctx.sampleRate);
+  for(let c=0;c<2;c++){ const b=ir.getChannelData(c); for(let i=0;i<rl;i++){ const x=i/rl; b[i]=(Math.random()*2-1)*Math.pow(1-x,2.6)*(i<ctx.sampleRate*0.004?i/(ctx.sampleRate*0.004):1); } }
+  rev.buffer=ir; revSend=ctx.createGain(); revSend.gain.value=1; const revRet=ctx.createGain(); revRet.gain.value=0.32;
+  revSend.connect(rev); rev.connect(revRet); revRet.connect(musicBus);
+  dlySend=ctx.createGain(); dlySend.gain.value=1; const dl=ctx.createDelay(1.0), fb=ctx.createGain(), dlf=ctx.createBiquadFilter(), dlRet=ctx.createGain();
+  dl.delayTime.value=BEAT*0.75; fb.gain.value=0.33; dlf.type='lowpass'; dlf.frequency.value=2600; dlRet.gain.value=0.38;
+  dlySend.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(dlRet); dlRet.connect(musicBus); dlRet.connect(revSend);
+  // レイヤーごとのゲイン（レベル連動で1小節かけて増減）
+  LG={};
+  for(const k of LAYERS){ const g=ctx.createGain(); g.gain.value=0; g.connect(musicBus); LG[k]={node:g,from:0,to:0,ta:0,tb:0,last:0}; }
+  LG.pad.node.connect(revSend); LG.arp.node.connect(dlySend); LG.lead.node.connect(dlySend); LG.lead.node.connect(revSend);
 }
 function unlockAudio(){initAudio(); if(ctx.state!=='running') ctx.resume();
   // iOS：無音を1つ鳴らしてアンロック
@@ -527,48 +555,88 @@ function kick(t,v=1,dest=musicBus){const o=ctx.createOscillator(),g=ctx.createGa
 function noise(t,dur,v,type,freq,q=0.8,dest=musicBus){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
   s.buffer=noiseBuf;f.type=type;f.frequency.value=freq;f.Q.value=q;env(g,t,0.001,v,dur);
   s.connect(f);f.connect(g);g.connect(dest);s.start(t,Math.random()*0.5);s.stop(t+dur+0.05);}
-function hat(t,v=0.25,open=false){noise(t,open?0.16:0.035,v,'highpass',7500);}
-function clap(t,v=0.5){noise(t,0.012,v*0.8,'bandpass',1400,1.2);noise(t+0.012,0.012,v*0.7,'bandpass',1500,1.2);noise(t+0.024,0.14,v,'bandpass',1300,0.9);}
+function hat(t,v=0.25,open=false,dest=musicBus){noise(t,open?0.16:0.035,v,'highpass',7500,0.8,dest);}
+function clap(t,v=0.5,dest=musicBus){noise(t,0.012,v*0.8,'bandpass',1400,1.2,dest);noise(t+0.012,0.012,v*0.7,'bandpass',1500,1.2,dest);noise(t+0.024,0.14,v,'bandpass',1300,0.9,dest);}
 function tone(t,midi,dur,v,type='sawtooth',cut=1200,dest=musicBus){const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
   o.type=type;o.frequency.setValueAtTime(mtof(midi),t);f.type='lowpass';f.frequency.setValueAtTime(cut*2.2,t);f.frequency.exponentialRampToValueAtTime(Math.max(120,cut*0.5),t+dur);
   env(g,t,0.004,v,dur);o.connect(f);f.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+0.05);}
 function block(t,v=0.35,freq=1750){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(freq,t);
   env(g,t,0.001,v,0.05);o.connect(g);g.connect(musicBus);o.start(t);o.stop(t+0.1);}
+// パッド：1音につきデチューンしたノコギリ波2本（和音3音で6本）＋共通ローパス1つ。小節いっぱい伸ばす
+function pad(t,ch,dur,v,cut,dest){const f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='lowpass';f.frequency.value=cut;f.Q.value=0.4;
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.22);g.gain.setValueAtTime(v,t+dur-0.18);g.gain.linearRampToValueAtTime(0.0001,t+dur+0.12);
+  ch.forEach(m=>[-9,9].forEach(dt=>{const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=mtof(m);o.detune.value=dt;o.connect(f);o.start(t);o.stop(t+dur+0.15);}));
+  f.connect(g);g.connect(dest);}
+// リード：矩形波＋ノコギリ波を重ねたプラック
+function lead(t,midi,dur,v,cut,dest){const f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='lowpass';f.Q.value=2;
+  f.frequency.setValueAtTime(cut*2,t);f.frequency.exponentialRampToValueAtTime(cut*0.6,t+Math.min(dur,0.3));
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.006);g.gain.setValueAtTime(v*0.75,t+dur*0.6);g.gain.exponentialRampToValueAtTime(0.0001,t+dur+0.08);
+  [['square',-6],['sawtooth',6]].forEach(([ty,dt])=>{const o=ctx.createOscillator();o.type=ty;o.frequency.value=mtof(midi);o.detune.value=dt;o.connect(f);o.start(t);o.stop(t+dur+0.12);});
+  f.connect(g);g.connect(dest);}
 // コード進行：Am - F - C - G
 const PROG=[{r:45,ch:[57,60,64]},{r:41,ch:[57,60,65]},{r:48,ch:[55,60,64]},{r:43,ch:[55,59,62]}];
+// リードのフレーズ（進行1周＝4小節）：[16分位置, MIDI, 長さ(16分)]
+const LEAD=[[[0,76,3],[4,79,2],[6,81,4],[12,79,2],[14,76,2]],[[0,77,3],[4,76,2],[6,72,4],[12,74,2],[14,76,2]],
+            [[0,79,3],[4,76,2],[6,72,3],[10,74,2],[12,76,4]],[[0,74,3],[4,79,2],[6,83,4],[12,81,2],[14,79,2]]];
+/* v3.9：レベル連動アレンジ。Lv1〜4：キック＋ベース＋ハット／Lv5〜：＋パッド（＋クラップ・オープンハット）／
+   Lv10〜：＋アルペジオ／Lv15〜：＋リード＋シェイカー／フィーバー：全部入り。切替は1小節かけて線形に */
+const LAYERS=['groove','pad','arp','lead','shaker'];
+let LG=null, revSend=null, dlySend=null, musicOverride=null;
+function layerTargets(lv,fever){ return fever?{groove:1,pad:1,arp:1,lead:1,shaker:1}
+  :{groove:lv>=5?1:0,pad:lv>=5?1:0,arp:lv>=10?1:0,lead:lv>=15?1:0,shaker:lv>=15?1:0}; }
+const layerVal=(l,t)=>t<=l.ta?l.from:t>=l.tb?l.to:l.from+(l.to-l.from)*(t-l.ta)/(l.tb-l.ta);
+function musicState(bar){ if(musicOverride) return musicOverride(bar);
+  return {lv:G?G.level:1, fever:!!(G&&bar>=G.feverStart&&bar<G.feverEnd)}; }
+function musicReset(t){ if(!LG) return; const tg=layerTargets(1,false);
+  for(const k of LAYERS){ const l=LG[k], g=l.node.gain; g.cancelScheduledValues(0); g.setValueAtTime(tg[k],t); Object.assign(l,{from:tg[k],to:tg[k],ta:t,tb:t,last:tg[k]}); } }
+// 16分ごとに、各レイヤーの「次の16分での値」へ線形ランプを積む（キャンセル不要・どのブラウザでも同じ挙動）
+function musicLayers(t,lv,fever){ const tg=layerTargets(lv,fever);
+  for(const k of LAYERS){ const l=LG[k];
+    if(tg[k]!==l.to){ const v=layerVal(l,t); Object.assign(l,{from:v,to:tg[k],ta:t,tb:t+BAR}); }
+    const v1=layerVal(l,t+S16); if(v1!==l.last){ l.node.gain.linearRampToValueAtTime(v1,t+S16); l.last=v1; } } }
+const layerOn=(k,t)=>LG[k].last>0.001||layerVal(LG[k],t+S16)>0.001;   // 無音のレイヤーは音を作らない（負荷対策）
+// レベルアップのスティンガー（上昇スイープ＋上行3音）。次の16分に量子化
+function stinger(){ if(!ctx||mode!=='play') return; const n=Math.ceil((ctx.currentTime+0.02-t0)/S16), t=t0+n*S16;
+  const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(); s.buffer=noiseBuf; f.type='bandpass'; f.Q.value=3;
+  f.frequency.setValueAtTime(900,t); f.frequency.exponentialRampToValueAtTime(9000,t+0.34);
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(0.16,t+0.3); g.gain.exponentialRampToValueAtTime(0.0001,t+0.4);
+  s.connect(f); f.connect(g); g.connect(comp); s.start(t); s.stop(t+0.45);
+  [81,84,88].forEach((m,i)=>tone(t+i*S16*0.5,m,0.16,0.07,'square',4200,comp)); }
 function scheduleStep(step,t){
   const bar=Math.floor(step/16), s=step%16, sec=sectionOf(bar);
   const ch=PROG[bar%4];
-  const fever=G&&bar>=G.feverStart&&bar<G.feverEnd;
   if(sec==='end'){ if(s===0){kick(t,1);noise(t,1.4,0.25,'highpass',5000);ch.ch.forEach(m=>tone(t,m,1.8,0.09,'triangle',2500));tone(t,ch.r,1.8,0.25,'sawtooth',500);} return; }
-  // 区間ごとのフィルタで少しずつ明るく
-  if(s===0){const cut={intro:1400,A:2600,B:4200,F:6500,outro:2200}[sec]*(fever?1.4:1);
-    musicLP.frequency.setTargetAtTime(Math.min(cut,12000),t,0.3);}
-  const lvl={intro:0,A:1,B:2,F:3,outro:-1}[sec];
-  // キック
-  if(s%4===0){ if(!(sec==='outro'&&bar>=BARS-1)) kick(t, lvl>=2?1:0.85); }   // アウトロ最後の1小節はキックなし
-  if(lvl>=3&&s===14) kick(t,0.55);
-  // ハット
-  if(lvl===0){ if(s%4===2) hat(t,0.18); }
-  else if(lvl===1){ if(s%2===0) hat(t, s%4===2?0.24:0.1); }
-  else if(lvl>=2){ hat(t, s%4===2?0.26:(s%2===0?0.12:0.06), s%8===6 && lvl>=3); }
-  else if(lvl===-1&&bar<BARS-1){ if(s%4===2) hat(t,0.15); }
-  // クラップ（2・4拍）
-  if(lvl>=2&&(s===4||s===12)) clap(t,0.45);
+  const {lv,fever}=musicState(bar), play=isQuestionBar(bar);
+  const intro=sec==='intro', outro=sec==='outro', last=outro&&bar>=BARS-1;
+  // レイヤー（イントロ／アウトロはLv1相当＋専用パート）
+  musicLayers(t, play?lv:1, play&&fever);
+  // フィルタ：レベルで少しずつ明るく、フィーバーで全開
+  if(s===0){ const cut=intro?1400:outro?2200:fever?14000:2400+lv*220; musicLP.frequency.setTargetAtTime(cut,t,0.3); }
+  // キック（イントロ1小節目とアウトロ最後の1小節はなし）
+  if(s%4===0 && !(intro&&bar===0) && !last) kick(t,0.95);
+  if(fever&&play&&s===14) kick(t,0.5);
+  // ハット：裏拍のクローズド
+  if(!last){ if(s%4===2) hat(t,intro||outro?0.16:0.22); else if(fever&&play&&s%2===1) hat(t,0.05); }
+  if(play){
+    // グルーヴ（Lv5〜）：2・4拍のクラップ、オープンハット
+    if(layerOn('groove',t)){ const d=LG.groove.node; if(s===4||s===12) clap(t,0.45,d); if(s===14||s===6&&lv>=10) hat(t,0.15,true,d); if(s%4===0&&s) hat(t,0.06,false,d); }
+    // シェイカー（Lv15〜）：16分
+    if(layerOn('shaker',t)) noise(t,0.028,s%2?0.05:0.085,'bandpass',6500,1.4,LG.shaker.node);
+    // パッド（Lv5〜）
+    if(s===0&&layerOn('pad',t)) pad(t,ch.ch,BAR,0.028,fever?3200:1800,LG.pad.node);
+    // アルペジオ（Lv10〜）：16分の和音構成音
+    if(layerOn('arp',t)){ const arp=[ch.ch[0],ch.ch[1],ch.ch[2],ch.ch[0]+12]; tone(t,arp[s%4]+12+(s>=8?12:0)*(fever?1:0),0.11,0.055,fever?'sawtooth':'square',fever?4200:2800,LG.arp.node); }
+    // リード（Lv15〜）
+    if(layerOn('lead',t)){ const n=LEAD[bar%4].find(e=>e[0]===s); if(n) lead(t,n[1],n[2]*S16,0.05,fever?3600:2400,LG.lead.node); }
+  }
   // 答える瞬間（4拍目）の合図：出題小節のみ
-  if(isQuestionBar(bar)&&s===12) block(t,0.3,lvl>=2?2100:1750);
-  // ベース
-  if(lvl>=1||sec==='intro'&&bar>=INTRO-1){   // イントロ最後の1小節からベース
-    const pat=lvl>=2?[0,3,6,8,10,14]:[0,4,8,12];
-    if(pat.includes(s)){const oct=(lvl>=2&&(s===6||s===14))?12:0; tone(t,ch.r+oct,lvl>=2?0.16:0.22,lvl===0?0.18:0.3,'sawtooth',lvl>=2?900:600);}
-  }else if(lvl===-1&&s===0){ tone(t,ch.r,BAR*0.9,0.22,'sawtooth',400); }
-  // コード
-  if(sec==='intro'&&s===0) ch.ch.forEach(m=>tone(t,m,BAR*0.95,0.05,'triangle',1800));
-  if(lvl===1&&(s===0||s===10)) ch.ch.forEach(m=>tone(t,m,0.3,0.06,'triangle',2200));
-  if(lvl>=2&&(s===0||s===6||s===10)) ch.ch.forEach(m=>tone(t,m,0.22,0.055,'square',2600));
-  if(lvl===-1&&s===0) ch.ch.forEach(m=>tone(t,m,BAR*0.95,0.06,'triangle',1600));
-  // 終盤・フィーバーのアルペジオ
-  if(lvl>=3||fever){ const arp=[...ch.ch,ch.ch[0]+12]; if(s%2===0) tone(t,arp[(s/2)%4]+12,0.12,fever?0.07:0.05,fever?'sawtooth':'square',3500); }
+  if(play&&s===12) block(t,0.3,lv>=10||fever?2100:1750);
+  // ベース：8分で刻む（イントロ1小節目は無し。アウトロ最後は全音符）
+  if(last){ if(s===0) tone(t,ch.r,BAR*0.9,0.22,'sawtooth',400); }
+  else if(!(intro&&bar===0) && s%2===0){ const oct=(s%4===2&&(lv>=10||fever)&&play)?12:0;
+    tone(t,ch.r+oct,0.17,s%4===0?0.27:0.21,'sawtooth',play?600+Math.min(lv,20)*20+(fever?300:0):550); }
+  // イントロ／アウトロのコード（全体に1つ）
+  if((intro||outro)&&s===0) pad(t,ch.ch,BAR,intro&&bar===0?0.03:0.022,1500,musicBus);
 }
 function scheduler(){
   if(mode!=='play'||!ctx) return;
@@ -631,7 +699,7 @@ function checkMisses(st){
 function levelDown(q){ setLevel(Math.max(1,G.level-LV_DROP),q); }   // 誤答・Miss：3レベル下げる（下限 Lv1）
 function setLevel(lv,q){
   if(lv===G.level) return;
-  G.lvFx={t:performance.now(),up:lv>G.level,lv}; G.level=lv; if(lv>G.maxLevel) G.maxLevel=lv;
+  const up=lv>G.level; G.lvFx={t:performance.now(),up,lv}; G.level=lv; if(up) stinger(); if(lv>G.maxLevel) G.maxLevel=lv;
   G.lvHist.push({qi:q.bar-INTRO+1,lv});
 }
 function onLane(lane,perfMs){
@@ -646,7 +714,7 @@ function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.to
 function startGame(){
   unlockAudio(); newGame();
   mode='play'; show(null);
-  t0=ctx.currentTime+0.25; nextStep=0;
+  t0=ctx.currentTime+0.25; nextStep=0; musicReset(ctx.currentTime);
   clearInterval(schedTimer); schedTimer=setInterval(scheduler,TICK_MS); scheduler();
 }
 function finishGame(){
@@ -751,12 +819,13 @@ function layout(){
   const mx=Math.max(8,W*0.03), lw=(W-mx*2)/3;
   const hud=46, qTop=hud+8, qH=Math.max(150,H*0.20);   // v3.2：縦分数の問題文が収まるよう最小を120→150
   const fieldTop=qTop+qH+28, padH=Math.max(84,Math.min(130,H*0.14))+SAFE_B, lineY=H-padH;
-  L={mx,lw,hud,qTop,qH,fieldTop,lineY,padH,noteH:Math.max(46,Math.min(62,H*0.07)),noteHM:Math.max(82,Math.min(110,H*0.128))};  // noteHM：縦分数の候補を載せるノーツの高さ
+  const vpY=fieldTop+(H-fieldTop)*0.18;   // v3.9：消失点（プレイエリアの上から約18%、中央）
+  L={mx,lw,hud,qTop,qH,fieldTop,lineY,padH,vpY,noteH:Math.max(46,Math.min(62,H*0.07)),noteHM:Math.max(82,Math.min(110,H*0.128))};  // noteHM：縦分数の候補を載せるノーツの高さ
   ovReset();
 }
 /* --- DOM オーバーレイ（問題文・候補チップ）。位置は毎フレーム canvas のノーツと同じ値で transform --- */
 const OV=document.getElementById('ov'), QB=document.getElementById('qbox');
-const CH=[0,1].map(()=>[0,1,2].map(()=>{const e=document.createElement('div');e.className='chip mx';e.style.opacity=0;OV.appendChild(e);return e;}));
+const CH=[0,1].map(()=>[0,1,2].map(i=>{const e=document.createElement('div');e.className='chip mx gate';e.dataset.lane=i;e.style.opacity=0;OV.appendChild(e);return e;}));
 const chipQ=[null,null]; let qbQ=null;
 function ovReset(){ chipQ[0]=chipQ[1]=null; qbQ=null; }
 // 中身を入れて、枠（maxW×maxH）に収まるまで文字を小さくする
@@ -767,13 +836,15 @@ function chipFill(e,c,w,h){ const m=texHTML(c), fr=c.includes('/'); e.style.widt
   return e.dataset.fs=fitEl(e,m.html,w-(fr?14:6),h-(fr?14:4),fr?h*0.5:L.noteH*(c.length<=4?0.58:0.44),10); }
 // 問題文の枠の中身と文字サイズ
 function qboxFill(text,innerW,bh){ return QB.dataset.fs=fitEl(QB,texHTML(text).html,innerW,bh,Math.min(50,W*0.12),14); }
-function ovChips(slot,q,x,y,w,h,alpha,txts){
+function ovGates(slot,q,w0,h0,rects,alpha,z,states){ // rects[i]={x,y,s}：ゲート左上の画面座標と拡大率
   const row=CH[slot];
-  if(chipQ[slot]!==q){ chipQ[slot]=q;
-    q.cands.forEach((c,i)=>chipFill(row[i],c,w,h)); }
-  for(let i=0;i<3;i++){ const e=row[i]; e.style.transform=`translate(${x[i]}px,${y}px)`; e.style.opacity=alpha; e.style.color=txts[i]; }
+  if(chipQ[slot]!==q){ chipQ[slot]=q;   // 生成（差し替え）時だけ中身を作る。寸法は等倍で測る
+    q.cands.forEach((c,i)=>{ row[i].style.transform='none'; chipFill(row[i],c,w0,h0); row[i].style.setProperty('--leg',GATE_LEG(h0)+'px'); }); }
+  for(let i=0;i<3;i++){ const e=row[i], r=rects[i];
+    e.style.transform=`translate(${r.x.toFixed(2)}px,${r.y.toFixed(2)}px) scale(${r.s.toFixed(4)})`; e.style.opacity=alpha; e.style.zIndex=z;
+    const st=states[i]; if(e._st!==st){ e.classList.remove('gc','gw','gd'); if(st) e.classList.add(st); e._st=st; } }
 }
-function ovHideChips(slot){ if(chipQ[slot]===undefined) return; for(const e of CH[slot]) e.style.opacity=0; chipQ[slot]=undefined; }
+function ovHideChips(slot){ if(chipQ[slot]===undefined) return; for(const e of CH[slot]){ e.style.opacity=0; e.classList.remove('gc','gw','gd'); e._st=''; } chipQ[slot]=undefined; }
 addEventListener('resize',layout); layout();
 // KaTeX のフォントを先に読み込ませ、読み込み後は文字サイズを測り直す（読み込み前の寸法で合わせたままにしない）
 { const w=document.createElement('div'); w.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';
@@ -789,15 +860,74 @@ const JTXT={PERFECT:['PERFECT',COL.P],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],
 const PK='#ff4fa3', PU='#b88cff', OR='#ffb35c', LANE_RGB=['255,79,163','184,140,255','255,179,92'], LANE_HEX=[PK,PU,OR];
 // 夕焼けグラデーション（横方向）：ピンク→オレンジ→紫
 function sunsetGrad(x0,x1,a=1){ const g=g2.createLinearGradient(x0,0,x1,0); g.addColorStop(0,`rgba(255,79,163,${a})`); g.addColorStop(0.5,`rgba(255,179,92,${a})`); g.addColorStop(1,`rgba(184,140,255,${a})`); return g; }
-// 背景の透視グリッド（タイトルのグリッド床を控えめに）。線は紫〜ピンク、透明度0.2前後。ノーツ・文字より必ず先（後ろ）に描く
-function drawGrid(st,fieldTop,fever){
-  const hz=fieldTop+(H-fieldTop)*0.30, vx=W/2, depth=H-hz; if(depth<40) return;
-  g2.save(); g2.beginPath(); g2.rect(0,hz,W,H-hz); g2.clip();
-  const sg=g2.createLinearGradient(0,hz,0,H); sg.addColorStop(0,'rgba(184,140,255,0)'); sg.addColorStop(0.35,`rgba(184,140,255,${fever?0.16:0.12})`); sg.addColorStop(1,`rgba(255,79,163,${fever?0.26:0.2})`);
-  g2.strokeStyle=sg; g2.lineWidth=1;
-  for(let i=-10;i<=10;i++){ g2.beginPath(); g2.moveTo(vx+i*W*0.012,hz); g2.lineTo(vx+i*W*0.17,H); g2.stroke(); }   // 消失点へ向かう縦線
-  const ph=st>0?(st/BEAT)%1:0;                                                                                  // 横線は拍に合わせて手前へ流れる
-  for(let k=0;k<14;k++){ const z=(k+1-ph)/14; if(z<=0) continue; const y=hz+depth*Math.pow(z,2.2); g2.beginPath(); g2.moveTo(0,y); g2.lineTo(W,y); g2.stroke(); }
+// v3.9：斜め見下ろしの疑似3D。τ＝判定時刻までの残り拍数。地面上の奥行きは時間に線形（等速で接近）、画面へは透視投影
+//   s(τ)=1/(1+K·τ)：判定ラインで s=1、奥ほど小さく・消失点に近い。y=vpY+(lineY−vpY)·s、x=W/2+X·s（X：判定ライン上での横位置）
+const P3={K:0.40,TMAX:7.0};   // v3.9：K を 0.55→0.40 にして遠くのゲートを大きめに（2拍目で s≈0.56）
+const GATE_LEG=h0=>Math.round(h0*0.32);   // 脚の高さ（パネル高さに比例）
+function projS(tau){ return tau>=0?1/(1+P3.K*tau):1-P3.K*tau; }    // ライン通過後は同じ速さで手前へ（拡大しすぎない）
+function projY(s){ return L.vpY+(L.lineY-L.vpY)*s; }
+function projX(X,s){ return W/2+X*s; }
+const tauOfS=s=>(1/s-1)/P3.K;
+// 地面・道路・ネオングリッド（グリッドの横線は拍に同期し、ゲートと同じ速さで手前へ流れる）
+/* v3.9：ステージの静的部分（地平線のグロー・地面・縦グリッド・道路・レーン区切り・ネオンの縁）は
+   オフスクリーンに1回だけ描いて毎フレーム転写する（shadowBlur や全面グラデーションを毎フレーム描かない） */
+let stageCache=null;
+function stageGeom(){ const {mx,lw,lineY,vpY}=L, RX=W/2-mx, sFar=0.03; return {cx:W/2,RX,sFar,yF:projY(sFar),sMax:(H-vpY)/(lineY-vpY)}; }
+function buildStage(fever){
+  const key=`${W}x${H}@${DPR}|${L.vpY}|${L.lineY}|${fever?1:0}`;
+  if(stageCache&&stageCache.key===key) return stageCache.cv;
+  const cv=(stageCache&&stageCache.cv)||document.createElement('canvas'); cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  const g=cv.getContext('2d'); g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,W,H);
+  const {lw,lineY,vpY,fieldTop}=L, {cx,RX,sFar,yF,sMax}=stageGeom();
+  // 地平線のグロー
+  const hg=g.createRadialGradient(cx,vpY,0,cx,vpY,W*0.8);
+  hg.addColorStop(0,fever?'rgba(255,150,110,.34)':'rgba(255,79,163,.20)'); hg.addColorStop(0.45,fever?'rgba(255,79,163,.12)':'rgba(184,140,255,.07)'); hg.addColorStop(1,'rgba(184,140,255,0)');
+  g.fillStyle=hg; g.fillRect(0,fieldTop,W,H-fieldTop);
+  g.save(); g.beginPath(); g.rect(0,vpY,W,H-vpY); g.clip();
+  const fg=g.createLinearGradient(0,vpY,0,H); fg.addColorStop(0,'rgba(18,10,36,0)'); fg.addColorStop(1,'rgba(28,12,48,.6)'); g.fillStyle=fg; g.fillRect(0,vpY,W,H-vpY);
+  // 縦グリッド：消失点へ収束
+  g.strokeStyle=stageGridGrad(g,fever); g.lineWidth=1; g.beginPath();
+  for(let j=-14;j<=14;j++){ const X=j*lw*0.5; g.moveTo(cx,vpY); g.lineTo(projX(X,sMax),H); } g.stroke();
+  // 道路（3レーン）：ラインまでの台形
+  g.beginPath(); g.moveTo(projX(-RX,sFar),yF); g.lineTo(projX(RX,sFar),yF); g.lineTo(projX(RX,1),lineY); g.lineTo(projX(-RX,1),lineY); g.closePath();
+  const rg=g.createLinearGradient(0,yF,0,lineY); rg.addColorStop(0,'rgba(16,10,34,0)'); rg.addColorStop(1,'rgba(16,10,34,.62)'); g.fillStyle=rg; g.fill();
+  for(let i=0;i<3;i++){ const lg=g.createLinearGradient(0,yF,0,lineY); lg.addColorStop(0,`rgba(${LANE_RGB[i]},0)`); lg.addColorStop(1,`rgba(${LANE_RGB[i]},${fever?0.13:0.08})`);
+    laneQuad(g,i); g.fillStyle=lg; g.fill(); }
+  // レーン区切り（紫）と道路の縁（ピンクのネオン）
+  g.lineWidth=1; g.strokeStyle='rgba(184,140,255,0.25)'; g.beginPath();
+  for(const X of [-RX+lw,-RX+2*lw]){ g.moveTo(projX(X,sFar),yF); g.lineTo(projX(X,1),lineY); } g.stroke();
+  g.shadowColor=PK; g.shadowBlur=8; g.lineWidth=2; { const eg=g.createLinearGradient(0,yF,0,lineY); eg.addColorStop(0,'rgba(255,79,163,0)'); eg.addColorStop(0.5,fever?'rgba(255,179,92,.6)':'rgba(255,79,163,.4)'); eg.addColorStop(1,fever?'rgba(255,79,163,.85)':'rgba(255,79,163,.6)'); g.strokeStyle=eg; } g.beginPath();
+  for(const X of [-RX,RX]){ g.moveTo(projX(X,sFar),yF); g.lineTo(projX(X,1),lineY); } g.stroke(); g.shadowBlur=0;
+  g.restore();
+  stageCache={key,cv}; return cv;
+}
+function stageGridGrad(g,fever){ const gg=g.createLinearGradient(0,L.vpY,0,H);
+  if(fever){ gg.addColorStop(0,'rgba(184,140,255,0)'); gg.addColorStop(0.35,'rgba(255,179,92,.26)'); gg.addColorStop(1,'rgba(255,79,163,.34)'); }
+  else{ gg.addColorStop(0,'rgba(184,140,255,0)'); gg.addColorStop(0.4,'rgba(184,140,255,.13)'); gg.addColorStop(1,'rgba(255,79,163,.21)'); }
+  return gg; }
+function laneQuad(g,i){ const {lw,lineY}=L, {RX,sFar,yF}=stageGeom(), X0=-RX+lw*i, X1=X0+lw;
+  g.beginPath(); g.moveTo(projX(X0+2,sFar),yF); g.lineTo(projX(X1-2,sFar),yF); g.lineTo(projX(X1-2,1),lineY); g.lineTo(projX(X0+2,1),lineY); g.closePath(); }
+function drawStage(st,fever,now,pulse){
+  const {lineY,vpY,fieldTop}=L, {cx,RX,sFar,yF,sMax}=stageGeom();
+  const sc=buildStage(fever); g2.drawImage(sc,0,fieldTop*DPR,sc.width,sc.height-fieldTop*DPR,0,fieldTop,W,H-fieldTop);
+  g2.save(); g2.beginPath(); g2.rect(0,vpY,W,H-vpY); g2.clip();
+  // 横グリッド：半拍ごとに手前へ流れる（ゲートと同じ速さ）
+  g2.strokeStyle=stageGridGrad(g2,fever); g2.lineWidth=1; g2.beginPath();
+  const base=st/BEAT, tMin=tauOfS(sMax);
+  for(let h=Math.ceil((base+tMin)*2);h<=(base+P3.TMAX+1)*2;h++){ const tau=h/2-base, s=projS(tau), y=projY(s); if(y>H||y<vpY) continue; g2.moveTo(0,y); g2.lineTo(W,y); }
+  g2.stroke();
+  // タップしたレーンの光
+  for(let i=0;i<3;i++){ const fl=Math.max(0,1-(now-laneFlash[i])/180); if(fl<=0) continue;
+    const lg=g2.createLinearGradient(0,yF,0,lineY); lg.addColorStop(0,`rgba(${LANE_RGB[i]},0)`); lg.addColorStop(1,`rgba(${LANE_RGB[i]},${0.38*fl})`); laneQuad(g2,i); g2.fillStyle=lg; g2.fill(); }
+  // 拍の線（道路の上。4拍目＝答える瞬間の線はピンク）
+  for(let k=Math.ceil(base);k<=base+P3.TMAX+4;k++){ const tau=k-base, s=projS(tau), y=projY(s), a=Math.min(1,s*3);
+    const b4=(k%4===3)&&isQuestionBar(Math.floor(k/4));
+    g2.fillStyle=b4?`rgba(255,79,163,${0.42*a})`:`rgba(255,255,255,${0.07*a})`; const hw=RX*s, th=(b4?2.2:1)*Math.max(0.5,s);
+    g2.fillRect(cx-hw,y-th/2,hw*2,th); }
+  // フィーバー：道路の外側を流れるスピード線
+  if(fever){ g2.lineWidth=2; g2.strokeStyle=sunsetGrad(0,W,0.55); g2.beginPath();
+    for(let i=0;i<14;i++){ const side=i%2?1:-1, X=side*(RX+L.lw*(0.25+((i*0.379)%1)*1.4)), p=(now/380+i*0.137)%1, s0=0.22+p*p*1.25, s1=s0*(1.10+0.35*p);
+      g2.moveTo(projX(X,s0),projY(s0)); g2.lineTo(projX(X,s1),projY(s1)); } g2.stroke(); }
   g2.restore();
 }
 // レベルバッジの色：Lv1 シアン → 緑 → 黄 → 橙 → 赤 → ピンク → Lv20 紫（色相を回す）
@@ -821,23 +951,7 @@ function draw(){
   if(st>=-BAR) ensureQuestion(bar+1);  // 1小節前に予告
   const {mx,lw,hud,qTop,qH,fieldTop,lineY,noteH}=L;
   const pulse=st>=0?Math.max(0,1-(beatF-beat)*3):0;
-  drawGrid(st,fieldTop,fever);
-  // レーン（レーンごとのアクセント色）
-  for(let i=0;i<3;i++){
-    const x=mx+lw*i;
-    const lg=g2.createLinearGradient(0,fieldTop,0,H);lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(1,`rgba(${LANE_RGB[i]},${fever?0.12:0.08})`);
-    g2.fillStyle=lg; g2.fillRect(x+2,fieldTop,lw-4,H-fieldTop);
-    const fl=Math.max(0,1-(now-laneFlash[i])/180);
-    if(fl>0){const hg=g2.createLinearGradient(0,lineY-160,0,H);hg.addColorStop(0,'rgba(255,255,255,0)');hg.addColorStop(1,`rgba(${LANE_RGB[i]},${0.38*fl})`);g2.fillStyle=hg;g2.fillRect(x+2,lineY-160,lw-4,H-lineY+160);}
-  }
-  g2.strokeStyle='rgba(184,140,255,0.25)';g2.lineWidth=1;
-  for(let i=1;i<3;i++){const x=mx+lw*i;g2.beginPath();g2.moveTo(x,fieldTop);g2.lineTo(x,H);g2.stroke();}
-  // 拍の線（ノーツと同じ速さで流れ、4拍目の線がラインに重なる瞬間＝答える瞬間）
-  { const tr=lineY-fieldTop, k0=Math.ceil(st/BEAT), k1=Math.floor((st+3*BEAT)/BEAT);
-    for(let k=k0;k<=k1;k++){ const y=lineY-(k*BEAT-st)/(3*BEAT)*tr; if(y<fieldTop+2) continue;
-      const b4=(k%4===3)&&isQuestionBar(Math.floor(k/4)); const a=Math.min(1,(y-fieldTop)/60);
-      g2.fillStyle=b4?`rgba(255,79,163,${0.30*a})`:`rgba(255,255,255,${0.06*a})`; g2.fillRect(mx+2,y-(b4?1:0.5),W-mx*2-4,b4?2:1);} }
-  // 判定ライン
+  drawStage(st,fever,now,pulse);
   // 判定ライン：ホットピンク＋ネオングロー（フィーバー中は夕焼けグラデーション）
   g2.fillStyle=fever?sunsetGrad(mx,W-mx,0.22+0.25*pulse):`rgba(255,79,163,${0.18+0.25*pulse})`; g2.fillRect(mx,lineY-6,W-mx*2,12);
   g2.shadowColor=PK; g2.shadowBlur=14+8*pulse; g2.fillStyle=fever?sunsetGrad(mx,W-mx):PK; g2.fillRect(mx,lineY-1.5,W-mx*2,3); g2.shadowBlur=0;
@@ -847,43 +961,30 @@ function draw(){
     g2.strokeStyle=`rgba(${LANE_RGB[i]},${0.25+0.5*fl})`; g2.lineWidth=1.5; g2.stroke();
     if(SHOW_KEYS){g2.fillStyle='rgba(200,215,255,.45)'; g2.font='700 13px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle';
     g2.fillText('DFJ'[i],x+lw/2,lineY+12+(H-lineY-20-SAFE_B)/2);}}
-  // ノーツ（現在の小節と直前の小節の余韻）
-  const travel=lineY-fieldTop, used=[false,false];
-  L.notes=[];                                // 検品用：このフレームで描いたノーツの位置
-  for(const b of [bar-1,bar]){
-    const q=Q[b]; if(!q) continue;
-    const p=(st-b*BAR)/(3*BEAT);          // 0:小節頭（上端）→1:4拍目（ライン）
-    if(p<0) continue;
-    const after=st-q.target;               // 4拍目以降の経過
-    const dom=qMath(q).c, nh=qMath(q).f?L.noteHM:noteH;   // 縦分数の候補はノーツを高くする（中心の動きは同じ）
-    let y=fieldTop+p*travel - nh/2;
-    let alpha=Math.min(1,p*4);
-    if(q.judged){ y=Math.min(y,lineY-nh/2+Math.max(0,after)*40); alpha=Math.max(0,1-(after-0.05)/0.45); }
-    else if(after>0) y=lineY-nh/2+after*travel/(3*BEAT);
+  // ゲート（候補）：今の問題＋奥にもう1組（次の問題）。最大2組＝6枚。判定時刻（target）に足元が判定ラインへちょうど届く
+  const used=[false,false];
+  L.notes=[];                                // 検品用：このフレームのゲートの位置
+  const gw0=lw*0.88;
+  const sets=[];
+  for(const b of [bar-1,bar,bar+1]){ const q=Q[b]; if(!q) continue;
+    const tau=(q.target-st)/BEAT; if(tau>P3.TMAX) continue;
+    let alpha=Math.min(1,(P3.TMAX-tau)/0.6);
+    if(q.judged){ const after=st-q.target; if(after>0.05) alpha*=Math.max(0,1-(after-0.05)/0.45); }
+    if(tau<-1.4) alpha=0;
     if(alpha<=0) continue;
-    const xs=[],txts=[];
-    for(let i=0;i<3;i++){
-      const x=mx+lw*i+lw*0.06, w=lw*0.88;
-      let stroke=LANE_HEX[i], fill='rgba(24,16,44,.95)', txt='#ffffff';
-      if(q.judged){
-        if(i===q.correct){stroke='#5dffa8';fill='rgba(30,90,64,.95)';}
-        else if(i===q.tapLane){stroke='#ff5a6e';fill='rgba(90,28,40,.95)';}
-        else {stroke='rgba(120,130,160,.5)';txt='rgba(255,255,255,.4)';}
-      }
-      g2.globalAlpha=alpha;
-      g2.shadowColor=stroke; g2.shadowBlur=q.judged&&i===q.correct?18:(fever?14:8);
-      rr(x,y,w,nh,12); g2.fillStyle=fill; g2.fill(); g2.lineWidth=2.5; g2.strokeStyle=stroke; g2.stroke();
-      g2.shadowBlur=0;
-      if(!dom){ fitText(q.cands[i],w-14,Math.round(nh*(q.cands[i].length<=4?0.58:0.44)));
-        g2.fillStyle=txt; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText(q.cands[i],x+w/2,y+nh/2+1); }
-      g2.globalAlpha=1; xs.push(x); txts.push(txt); L.notes.push({bar:b,i,x,y,w,h:nh,dom});
-    }
-    if(dom){ const sl=b&1; used[sl]=true; ovChips(sl,q,xs,y,lw*0.88,nh,alpha,txts); }
-  }
+    sets.push({b,q,tau,alpha}); }
+  if(sets.length>2) sets.splice(sets.findIndex(o=>o.b===bar+1),1);   // 通り抜け中の組があるうちは、奥の組はまだ出さない
+  for(const o of sets){ const {b,q,tau}=o; if(q._g0===undefined) q._g0=now;
+    const alpha=o.alpha*Math.min(1,(now-q._g0)/250);                 // 出現はふわっと
+    const s=projS(tau), yB=projY(s), h0=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), hT=h0+GATE_LEG(h0), rects=[], states=[];   // hT：パネル＋脚（足元＝地面）
+    for(let i=0;i<3;i++){ const X=mx+lw*(i+0.5)-W/2, w=gw0*s, h=hT*s, x=projX(X,s)-w/2, y=yB-h;
+      rects.push({x,y,s}); L.notes.push({bar:b,i,x,y,w,h,s,tau,bottom:yB,dom:true});
+      states.push(!q.judged?'':i===q.correct?'gc':i===q.tapLane?'gw':'gd'); }
+    const sl=b&1; used[sl]=true; ovGates(sl,q,gw0,h0,rects,alpha.toFixed(3),b===bar-1?3:b===bar?2:1,states); }
   for(const sl of [0,1]) if(!used[sl]) ovHideChips(sl);
   // 判定表示
   if(G.lastJudge){const a=(now-G.lastJudge.t)/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
-    const y=lineY-(qMath(q).f?L.noteHM:noteH)-34-a*14; g2.globalAlpha=1-a*a;
+    const gh=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), y=lineY-gh-GATE_LEG(gh)-26-a*14; g2.globalAlpha=1-a*a;
     const s=fitText(tx,W*0.8,34,'900'); g2.fillStyle=c; g2.textAlign='center'; g2.textBaseline='middle';
     g2.shadowColor=c; g2.shadowBlur=14; g2.fillText(tx,W/2,y); g2.shadowBlur=0;
     let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
@@ -1010,7 +1111,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
 <!-- ゲーム用アクセス集計ビーコン: beatcalc（NUMBEAT）用 -->
