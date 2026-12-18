@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.11</title>
+<title>NUMBEAT v3.12</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
-/* v3.11：Perfect は光の柱／コンボ数をプレイフィールド右側に大きく表示（右上の小さい表示は削除）。
+/* v3.12：判定7段階（PERFECT／EXCELLENT／GREAT／GOOD／OK／FAIR／MISS）・おしい表示・自己ベスト・ランクの溜め・タイトル文の最小化。
+   v3.11：Perfect は光の柱／コンボ数をプレイフィールド右側に大きく表示（右上の小さい表示は削除）。
    v3.10：ゲートの脚をなくして浮いたパネルに／レーンを画面下端まで／判定バースト・レーンビーム・粒子の光の演出。
    v3.9：疑似3Dのゲート表示＋レベル連動の多層BGM。
    v3.8：シンセウェーブ調（濃紺の夜空＋夕焼け（ピンク→オレンジ→紫）＋ネオングリッド）。ゲームの仕組みは変更なし */
@@ -38,6 +39,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 .ver{margin-top:10px;font-size:14px;color:var(--dim);letter-spacing:.2em}
 .how{margin:30px 0 26px;max-width:340px;font-size:15px;line-height:1.75;color:#c9d2ee}
 .how b{color:var(--gd)}
+.how .keys{color:var(--dim);font-size:12px}
+@media (pointer:coarse){.how .keys{display:none}}   /* スマホでは PC キーの案内を出さない */
+.best{margin:-14px 0 18px;font-size:13px;color:#d9c8ff;letter-spacing:.04em;min-height:0}
+.best:empty{display:none}
+.best b{color:#ffd24a}
 .btn{appearance:none;border:0;border-radius:14px;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation}
 .btn.main{width:min(320px,86vw);padding:17px 0;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(70,10,70,.45);background:linear-gradient(135deg,#ff4fa3,#b88cff);box-shadow:0 6px 0 #6d2a86,0 10px 30px rgba(255,79,163,.32)}
 .btn.main:active{transform:translateY(4px);box-shadow:0 2px 0 #6d2a86}
@@ -77,6 +83,18 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 .rk-F span{color:#9aa3b8}
 .rk-G span{color:#6f7891}
 #result .score{margin:2px 0 0}
+/* v3.12：スコアと到達レベルを同じ大きさで並べる */
+.rbig{display:flex;gap:18px;align-items:flex-end;justify-content:center}
+.rv{display:flex;flex-direction:column;align-items:center}
+.rl{font-size:11px;color:var(--dim);letter-spacing:.14em;font-weight:800;display:flex;gap:6px;align-items:center}
+#result .rbig .score{font-size:clamp(34px,10.5vw,54px)}
+#result .rbig .score.lv{background:linear-gradient(180deg,#fff,#ffd9a0);-webkit-background-clip:text;background-clip:text}
+.nr{font-style:normal;font-size:10px;font-weight:900;letter-spacing:.04em;color:#2a1a00;background:linear-gradient(180deg,#fff3b0,#ffd24a);padding:2px 6px;border-radius:999px;display:none}
+.nr.on{display:inline-block;animation:badgeIn .45s cubic-bezier(.2,1.6,.4,1)}
+.rk-new{display:block;font-size:11px;font-style:normal;font-weight:900;letter-spacing:.06em;color:#ffd24a;line-height:1;margin-top:-4px;opacity:0}
+#result .cell.j{padding:5px 12px}
+#result .cell.j b{font-size:17px}
+#result .cell.j span{font-size:12px;font-weight:800;letter-spacing:.04em}
 #rBadges{display:flex;gap:8px;justify-content:center;min-height:0;margin-top:6px}
 .badge{font-size:13px;font-weight:900;letter-spacing:.12em;padding:5px 12px;border-radius:999px;opacity:0}
 .badge.fc{color:#071021;background:linear-gradient(180deg,#9ff6ff,#45e0ff);box-shadow:0 0 14px rgba(69,224,255,.6)}
@@ -144,8 +162,9 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.11</div>
- <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
+ <div class="ver">NUMBEAT v3.12</div>
+ <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
+ <div class="best" id="tBest"></div>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
  <div class="foot" id="offInfo">補正 0 ms</div>
@@ -177,7 +196,11 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
  <canvas id="rFx"></canvas>
  <div id="rBox">
  <div class="ver" style="margin:0">RESULT</div>
- <div class="rhead"><div class="rank" id="rRank"><span>-</span></div><div class="score" id="rScore">0</div></div>
+ <div class="rhead"><div class="rank" id="rRank"><span>-</span></div><i class="nr" id="nrRank" style="margin-top:-2px">NEW RECORD!</i>
+  <div class="rbig">
+   <div class="rv"><div class="rl">SCORE<i class="nr" id="nrScore">NEW RECORD!</i></div><div class="score" id="rScore">0</div></div>
+   <div class="rv"><div class="rl">到達レベル<i class="nr" id="nrLv">NEW RECORD!</i></div><div class="score lv" id="rLv">Lv.1</div></div>
+  </div></div>
  <div class="note" id="rSub"></div>
  <div id="rBadges"></div>
  <div class="grid">
@@ -185,13 +208,15 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   <div class="cell">FEVER分<b id="rFev">0</b></div>
   <div class="cell">正解率<b id="rAcc">0%</b></div>
   <div class="cell">最大コンボ<b id="rMax">0</b></div>
-  <div class="cell"><span class="p">Perfect</span><b id="rP">0</b></div>
-  <div class="cell"><span class="g">Great</span><b id="rG">0</b></div>
-  <div class="cell"><span class="d">Good</span><b id="rD">0</b></div>
-  <div class="cell"><span class="m">Miss</span><b id="rM">0</b></div>
-  <div class="cell">誤答<b id="rW">0</b></div>
-  <div class="cell">早／遅<b id="rEL">0／0</b></div>
-  <div class="cell w">最高到達レベル<b id="rLv">Lv.1</b></div>
+  <div class="cell j"><span style="color:#ffd24a">PERFECT</span><b id="rJ_PERFECT">0</b></div>
+  <div class="cell j"><span style="color:#ff8fd8">EXCELLENT</span><b id="rJ_EXCELLENT">0</b></div>
+  <div class="cell j"><span style="color:#45e0ff">GREAT</span><b id="rJ_GREAT">0</b></div>
+  <div class="cell j"><span style="color:#5dffa8">GOOD</span><b id="rJ_GOOD">0</b></div>
+  <div class="cell j"><span style="color:#c3b2ff">OK</span><b id="rJ_OK">0</b></div>
+  <div class="cell j"><span style="color:#a7b0c8">FAIR</span><b id="rJ_FAIR">0</b></div>
+  <div class="cell j"><span style="color:#ff5a6e">誤答</span><b id="rW">0</b></div>
+  <div class="cell j"><span style="color:#ff5a6e">Miss</span><b id="rM">0</b></div>
+  <div class="cell w">早／遅<b id="rEL">0／0</b></div>
  </div>
  <button class="btn main" id="bRetry" style="margin-top:14px">もう1回</button>
  <button class="btn sub" id="bTitle">タイトルへ</button>
@@ -203,9 +228,12 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 /* ===== 定数（設計書どおり） ===== */
 const BPM=128, BEAT=60/BPM, BAR=BEAT*4, S16=BEAT/4;
 const BARS=44, INTRO=2, NA=16, NB=16, NF=8, OUTRO=2;        // v3.5：2+16+16+8+2=44（開始・終了の無出題区間を各4→2小節）
-const WIN_P=0.050, WIN_G=0.130, WIN_D=0.230;               // 判定窓（秒）
+// v3.12：判定は7段階。[段階名, 窓（±秒、この値ちょうどは内側）, 判定点]。1問の得点＝レベル×判定点。窓の外（受付幅の内）は MISS
+const JUDGES=[['PERFECT',0.025,100],['EXCELLENT',0.050,80],['GREAT',0.090,60],['GOOD',0.130,40],['OK',0.180,25],['FAIR',0.230,10]];
+const JNAMES=JUDGES.map(j=>j[0]);
+const WIN_P=JUDGES[0][1], WIN_D=JUDGES[JUDGES.length-1][1];   // PERFECT の窓／正解になる最大の窓（FAIR）
+function judgeOf(ad){ for(const [n,w,pt] of JUDGES) if(ad<=w+1e-9) return {res:n,pt}; return null; }   // 1e-9：浮動小数の誤差で境界ちょうどを外側にしない
 const ACCEPT=0.400;                                         // この範囲のタップは「その問への回答」とみなす（窓外はMiss）
-const PT_P=100, PT_G=60, PT_D=30;                           // 判定点。1問の得点＝レベル×判定点（誤答・Missは0）
 const FEVER_COMBO=16, FEVER_BARS=8, FEVER_MUL=2;
 const LOOKAHEAD=0.12, TICK_MS=25;
 const LS_KEY='beatcalc_offset_ms';
@@ -648,6 +676,8 @@ function scheduler(){
   if(st>=-BAR) ensureQuestion(b+1);   // 描画が止まっていても出題・判定は進む
 }
 // 打撃音（判定と無関係に即時）
+// v3.12：「おしい！」の短い音（赤いミスの音ではなく、届かなかった感じの2音）
+function closeSound(){ if(!ctx) return; const t=ctx.currentTime+0.01; tone(t,76,0.09,0.09,'triangle',3000,comp); tone(t+0.08,74,0.16,0.08,'triangle',2600,comp); }
 function tapSound(lane){
   if(!ctx) return; const t=ctx.currentTime;
   const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime([660,880,1100][lane]*1.6,t);o.frequency.exponentialRampToValueAtTime([660,880,1100][lane],t+0.04);
@@ -669,8 +699,8 @@ function songNow(){return songAt(performance.now());}
 /* ===== 判定 ===== */
 function newGame(){
   G={score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
-     level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0};
-  Q=[];fx=[];PT=[];
+     J:Object.fromEntries(JNAMES.map(n=>[n,0])),close:0,level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0};
+  Q=[];fx=[];PT=[];comboSeen=0;comboLost=null;
 }
 function judgeAt(lane,st){
   const bar=Math.floor((st+BAR/2)/BAR);
@@ -678,20 +708,21 @@ function judgeAt(lane,st){
   for(let b=bar-1;b<=bar+1;b++){const c=Q[b]; if(!c||c.judged) continue; const d=Math.abs(st-c.target); if(d<best){best=d;q=c;}}
   if(!q||best>ACCEPT) return null;
   const delta=st-q.target, ad=Math.abs(delta);
-  q.judged=true;q.tapLane=lane;q.delta=delta;
+  q.judged=true;q.tapLane=lane;q.delta=delta;q.jst=st;
   if(ad>WIN_P){ if(delta<0) G.early++; else G.late++; }
   const fever=q.bar>=G.feverStart&&q.bar<G.feverEnd, mul=fever?FEVER_MUL:1;
   if(lane!==q.correct){ q.res='WRONG'; q.pts=0; G.W++; G.combo=0; levelDown(q); }
-  else if(ad<=WIN_D){
-    const r=ad<=WIN_P?'PERFECT':ad<=WIN_G?'GREAT':'GOOD';
-    q.base=q.level*(r==='PERFECT'?PT_P:r==='GREAT'?PT_G:PT_D); q.res=r; q.pts=q.base*mul; G.base+=q.base;
-    G[r==='PERFECT'?'P':r==='GREAT'?'G':'D']++; G.correct++; G.combo++;
+  else if(judgeOf(ad)){
+    const {res:r,pt}=judgeOf(ad);
+    q.base=q.level*pt; q.res=r; q.pts=q.base*mul; G.base+=q.base;
+    G.J[r]++; if(r==='PERFECT') G.P++; G.correct++; G.combo++;
     if(G.combo%LV_STEP===0&&G.level<LV_MAX) setLevel(G.level+1,q);
     if(G.combo>G.maxCombo) G.maxCombo=G.combo;
     if(G.combo%FEVER_COMBO===0 && !(q.bar+1>=G.feverStart&&q.bar+1<G.feverEnd)){ G.feverStart=q.bar+1; G.feverEnd=q.bar+1+FEVER_BARS; fx.push({k:'fever',t:performance.now()}); }
-  }else{ q.res='MISS'; q.pts=0; G.M++; G.combo=0; levelDown(q); }
+  }else{ q.res='MISS'; q.pts=0; q.close=true; G.M++; G.close++; G.combo=0; levelDown(q); }   // v3.12：正しいレーンだが FAIR の窓の外＝「おしい」（集計は従来どおり Miss）
   G.score+=q.pts; G.lastJudge={q,t:performance.now()};
   if(mode==='play'&&q.pts>0) burst(lane,q.res,fever);   // v3.10：判定バースト（ミス・誤答では出さない）
+  if(mode==='play'&&q.close) closeSound();
   reconcileNext(q);
   return q;
 }
@@ -724,16 +755,29 @@ function finishGame(){
   const $=id=>document.getElementById(id);
   const total=NA+NB+NF;
   $('rScore').textContent=G.score.toLocaleString();
-  $('rSub').textContent=`${total}問　1問＝Lv×判定点（P100・G60・D30）`;
+  $('rSub').textContent=`${total}問　1問＝Lv×判定点（P100・EX80・GR60・GD40・OK25・F10）`;
   $('rBase').textContent=G.base.toLocaleString(); $('rFev').textContent=(G.score-G.base).toLocaleString();
   $('rLv').textContent='Lv.'+G.maxAsked;   // v2.2：実際に出題された最高レベル
   $('rAcc').textContent=Math.round(G.correct/total*100)+'%';
   $('rMax').textContent=G.maxCombo;
-  $('rP').textContent=G.P;$('rG').textContent=G.G;$('rD').textContent=G.D;$('rM').textContent=G.M;$('rW').textContent=G.W;
+  for(const n of JNAMES) $('rJ_'+n).textContent=G.J[n]; $('rM').textContent=G.M; $('rW').textContent=G.W;
   $('rEL').textContent=`${G.early}／${G.late}`;
+  G.newRec=saveBest(G.score,G.maxAsked,rankOf(G.score,G.correct,G.P,G.W,G.M));   // v3.12：自己ベスト（項目ごとに更新）
+  ['Score','Lv','Rank'].forEach(k=>$('nr'+k).classList.toggle('on',false));
   show('result');
   resultFx();
 }
+/* ===== v3.12：自己ベスト（localStorage。保存できない環境でもゲームは止めない） ===== */
+const BEST_KEY='numbeat_best_v1';
+function loadBest(){ try{ const o=JSON.parse(localStorage.getItem(BEST_KEY)||'null'); if(o&&typeof o.score==='number') return o; }catch(e){} return null; }
+const rankIdx=r=>{ const i=RANKS.findIndex(x=>x[0]===r); return i<0?99:i; };   // 小さいほど上位
+function saveBest(score,lv,rank){ const b=loadBest(), nr={score:!b||score>b.score, lv:!b||lv>b.lv, rank:!b||rankIdx(rank)<rankIdx(b.rank)};
+  const o={score:nr.score?score:b.score, lv:nr.lv?lv:b.lv, rank:nr.rank?rank:b.rank};
+  try{ localStorage.setItem(BEST_KEY,JSON.stringify(o)); }catch(e){}
+  showBest(); return nr; }
+function showBest(){ const e=document.getElementById('tBest'), b=loadBest(); if(!e) return;
+  e.innerHTML=b?`自己ベスト <b>${b.score.toLocaleString()}</b>点 ・ Lv.${b.lv}到達 ・ ランク${b.rank}`:''; }
+showBest();
 /* ===== v3.5：ランクとリザルト演出 ===== */
 // v3.6：ランクは複合評価ポイント（0〜100）で決める。得点の付け方は変えない
 const SCORE_MAX=65200, RANK_Q=40;
@@ -753,7 +797,7 @@ function rankOf(score,correct,perfect,wrong,miss){
 function badgesOf(g){ const total=NA+NB+NF; if(g.P===total) return ['ALL PERFECT']; if(g.W===0&&g.M===0&&g.correct===total) return ['FULL COMBO']; return []; }
 const COUNT_MS=900;           // スコアのカウントアップ時間
 let RES=null;                 // 演出の状態（検品用にも公開）
-function resultStop(){ if(!RES) return; cancelAnimationFrame(RES.raf); cancelAnimationFrame(RES.fxRaf); RES.done=true;
+function resultStop(){ if(!RES) return; cancelAnimationFrame(RES.raf); cancelAnimationFrame(RES.fxRaf); clearTimeout(RES.wait); RES.done=true;
   const c=document.getElementById('rFx'); c.getContext('2d').clearRect(0,0,c.width,c.height); }
 function resultFit(){ // ボタンまで画面内に収まるよう、必要なら全体を縮小（スクロールなし）
   const sec=document.getElementById('result'), box=document.getElementById('rBox');
@@ -772,15 +816,21 @@ function resultFx(){
   sec.querySelectorAll('.grid .cell').forEach((e,i)=>{ e.classList.add('fi'); e.style.setProperty('--i',i); });   // 統計は段階的にフェードイン（ボタンは最初から操作可）
   void sec.offsetWidth; sec.classList.add('play');
   sc.textContent='0'; resultFit();
-  fanfare(rank);
+  const nr=G.newRec||{}; const RANK_WAIT=500;
   const ease=x=>1-Math.pow(1-x,3);
   const step=()=>{ const k=Math.min(1,(performance.now()-RES.start)/COUNT_MS);
     sc.textContent=Math.round(RES.score*ease(k)).toLocaleString();
     if(k<1) RES.raf=requestAnimationFrame(step); else reveal(); };
-  const reveal=()=>{ if(RES.revealed) return; RES.revealed=true; cancelAnimationFrame(RES.raf);
-    sc.textContent=RES.score.toLocaleString(); rk.classList.add('show'); bd.querySelectorAll('.badge').forEach(b=>b.classList.add('show'));
-    if(hi) confetti(rank); };
-  RES.skip=()=>{ if(RES.revealed) return; sec.classList.add('skip'); reveal(); };
+  // 数値が出そろう（カウントアップ完了）→ 0.5 秒の溜め → ランクを大きく表示し、同時にファンファーレ
+  const rankShow=()=>{ if(RES.rankShown||RES.done) return; RES.rankShown=true; clearTimeout(RES.wait);
+    rk.classList.add('show'); bd.querySelectorAll('.badge').forEach(b=>b.classList.add('show'));
+    if(nr.rank) document.getElementById('nrRank').classList.add('on');
+    fanfare(rank); RES.fanfareAt=performance.now(); if(hi) confetti(rank); };
+  const reveal=(now)=>{ if(RES.revealed) return; RES.revealed=true; cancelAnimationFrame(RES.raf);
+    sc.textContent=RES.score.toLocaleString(); RES.numbersAt=performance.now();
+    if(nr.score) document.getElementById('nrScore').classList.add('on'); if(nr.lv) document.getElementById('nrLv').classList.add('on');
+    if(now) rankShow(); else RES.wait=setTimeout(rankShow,RANK_WAIT); };
+  RES.skip=()=>{ if(RES.rankShown) return; sec.classList.add('skip'); RES.revealed?rankShow():reveal(true); };
   RES.raf=requestAnimationFrame(step);
 }
 // 紙吹雪（S ランク以上のみ）。約1.3秒で消える軽い canvas 演出
@@ -855,8 +905,9 @@ addEventListener('resize',layout); layout();
 function rr(x,y,w,h,r){g2.beginPath();g2.moveTo(x+r,y);g2.arcTo(x+w,y,x+w,y+h,r);g2.arcTo(x+w,y+h,x,y+h,r);g2.arcTo(x,y+h,x,y,r);g2.arcTo(x,y,x+w,y,r);g2.closePath();}
 function fitText(t,maxW,size,weight='800'){let s=size;do{g2.font=`${weight} ${s}px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif`;if(g2.measureText(t).width<=maxW)break;s-=1;}while(s>10);return s;}
 const SHOW_KEYS=matchMedia('(pointer:fine)').matches;
-const COL={P:'#ffd24a',G:'#45e0ff',D:'#5dffa8',M:'#ff5a6e'};
-const JTXT={PERFECT:['PERFECT',COL.P],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],MISS:['MISS',COL.M],WRONG:['×  ちがう',COL.M]};
+const COL={P:'#ffd24a',E:'#ff8fd8',G:'#45e0ff',D:'#5dffa8',O:'#c3b2ff',F:'#a7b0c8',M:'#ff5a6e',C:'#ffad5c'};
+// v3.12：段階ごとの色（PERFECT 金、EXCELLENT ピンク、GREAT 水色、GOOD 緑、OK 薄紫、FAIR 灰）
+const JTXT={PERFECT:['PERFECT',COL.P],EXCELLENT:['EXCELLENT',COL.E],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],OK:['OK',COL.O],FAIR:['FAIR',COL.F],MISS:['MISS',COL.M],WRONG:['×  ちがう',COL.M],CLOSE:['おしい！',COL.C]};
 
 // v3.8：シンセウェーブの配色（レーン：ピンク／紫／オレンジ）
 const PK='#ff4fa3', PU='#b88cff', OR='#ffb35c', LANE_RGB=['255,79,163','184,140,255','255,179,92'], LANE_HEX=[PK,PU,OR];
@@ -968,17 +1019,19 @@ function gateGlow(cx,yB,w,s,st,alpha){ const sp=sprites(), k=st==='gc'?'green':s
 // 判定バースト：正解レーンの判定位置から放射状のフラッシュ＋◆の粒子が舞い上がる
 function burst(lane,res,fever){
   const now=performance.now(), x=L.mx+L.lw*(lane+0.5), y=L.lineY, m=fever?1.35:1;
-  if(res==='PERFECT'){ pushP({k:'c',lane,t0:now,life:460,fever}); lineFlashT=now; return; }   // v3.11：Perfect は光の柱だけ
-  const cfg={GREAT:{f:110,n:15,v:[220,420],c:['l'+lane,'white']},GOOD:{f:70,n:8,v:[160,280],c:['l'+lane]}}[res];
+  // v3.12：PERFECT は特別な柱（太く二重＝v3.11 のフィーバー版相当）、EXCELLENT は通常の柱
+  if(res==='PERFECT'){ pushP({k:'c',lane,t0:now,life:460,big:true,fever}); lineFlashT=now; return; }
+  if(res==='EXCELLENT'){ pushP({k:'c',lane,t0:now,life:440,big:false,fever}); return; }
+  const cfg={OK:{f:55,n:6,v:[140,240],c:['l'+lane]},FAIR:{f:42,n:4,v:[120,200],c:['l'+lane]},GREAT:{f:110,n:15,v:[220,420],c:['l'+lane,'white']},GOOD:{f:75,n:10,v:[170,300],c:['l'+lane]}}[res];
   if(!cfg) return;
   pushP({k:'f',x,y,t0:now,life:260,size:cfg.f*m});
   const n=Math.round(cfg.n*(fever?1.3:1));
   for(let j=0;j<n;j++){ const a=-Math.PI/2+(Math.random()*2-1)*1.05, v=(cfg.v[0]+Math.random()*(cfg.v[1]-cfg.v[0]))*(fever?1.15:1);
-    pushP({k:'d',x:x+(Math.random()*2-1)*L.lw*0.25,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:now,life:520+Math.random()*420,size:(res==='PERFECT'?16:res==='GREAT'?13:11)*(0.7+Math.random()*0.6)*m,c:cfg.c[j%cfg.c.length],g:620}); }
+    pushP({k:'d',x:x+(Math.random()*2-1)*L.lw*0.25,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:now,life:520+Math.random()*420,size:(res==='GREAT'?13:res==='GOOD'?11:9)*(0.7+Math.random()*0.6)*m,c:cfg.c[j%cfg.c.length],g:620}); }
   if(res==='PERFECT') lineFlashT=now;
 }
 // v3.11：コンボ数の大きな表示（右寄り・中段より上。2以上のときだけ。増えるたびにポップ）
-let comboSeen=0, comboPopT=-1e9, comboCache=null;
+let comboSeen=0, comboPopT=-1e9, comboCache=null, comboLost=null;
 // 「COMBO」＋数字（グロー込み）は値・フィーバー・画面サイズが変わったときだけオフスクリーンに描き、毎フレームは転写するだけ
 function comboImage(c,fever,fs){ const key=`${c}|${fever?1:0}|${fs}|${DPR}`; if(comboCache&&comboCache.key===key) return comboCache;
   const pad=28, cw=Math.ceil(fs*0.62*String(c).length+fs*0.5+pad*2), ch=Math.ceil(fs*1.0+22+pad*2);
@@ -991,8 +1044,15 @@ function comboImage(c,fever,fs){ const key=`${c}|${fever?1:0}|${fs}|${DPR}`; if(
   else { g.fillStyle='#ffffff'; g.shadowColor='rgba(255,79,163,.95)'; g.shadowBlur=16; }
   g.fillText(c,x,y);
   comboCache={key,cv:cv2,cw,ch,ax:x,ay:y}; return comboCache; }
-function drawCombo(now,fever){ const c=G.combo; if(c>comboSeen) comboPopT=now; comboSeen=c; if(c<2) return;
-  const {mx,lineY,vpY}=L, x=W-mx-6, y=vpY+(lineY-vpY)*0.27, u=Math.min(1,(now-comboPopT)/180), pop=1+0.32*(1-u)*(1-u), fs=Math.round(Math.max(44,Math.min(64,W*0.15)));
+function drawCombo(now,fever){ const c=G.combo; if(c>comboSeen) comboPopT=now; if(c<comboSeen&&comboSeen>=5) comboLost={n:comboSeen,t:now}; comboSeen=c;
+  const {mx,lineY,vpY}=L, x=W-mx-6, y=vpY+(lineY-vpY)*0.27;
+  // v3.12：コンボ5以上が途切れたら、消えた数を灰色で薄くフェード表示
+  if(comboLost&&c<2){ const a=(now-comboLost.t)/900; if(a<1){ const fs=Math.round(Math.max(44,Math.min(64,W*0.15)));
+      g2.save(); g2.textAlign='right'; g2.textBaseline='alphabetic'; g2.globalAlpha=0.55*(1-a);
+      g2.font='800 13px -apple-system,sans-serif'; g2.fillStyle='#9aa3b8'; g2.fillText('COMBO',x-2,y-fs*0.80-8+a*10);
+      g2.font=`900 ${fs}px -apple-system,"Helvetica Neue",sans-serif`; g2.fillStyle='#8a90a6'; g2.fillText(comboLost.n,x,y+a*10); g2.restore(); } else comboLost=null; }
+  if(c<2) return;
+  const u=Math.min(1,(now-comboPopT)/180), pop=1+0.32*(1-u)*(1-u), fs=Math.round(Math.max(44,Math.min(64,W*0.15)));
   const im=comboImage(c,fever,fs);   // ポップは数字の右下（ベースライン右端）を基準に拡大
   g2.drawImage(im.cv,x-im.ax*pop,y-im.ay*pop,im.cw*pop,im.ch*pop); }
 // 演出 canvas で描いた範囲（次のフレームにその範囲だけ消す）
@@ -1017,9 +1077,9 @@ function drawFx(now,fever,layer){
   let w=0;
   for(const p of PT){ const age=now-p.t0; if(age<0||age>=p.life) continue; PT[w++]=p; const u=age/p.life, t=age/1000;
     if(p.k==='c'){   // 光の柱：0.08秒で立ち上がり、0.12秒から消えていく
-      const r=Math.min(1,age/80), e=age<120?1:Math.max(0,1-(age-120)/(p.life-120)), lw=L.lw*(p.fever?1.25:1), sw=lw/0.78, sh=(L.lineY-L.vpY)*(p.fever?1.0:0.88)*(0.35+0.65*r), cx=L.mx+L.lw*(p.lane+0.5), yb=L.lineY+4;
-      g3.globalAlpha=e*e*(p.fever?1:0.9); g3.drawImage(sp.pillar['l'+p.lane],cx-sw/2,yb-sh,sw,sh); if(p.fever){ g3.globalAlpha=e*0.5; g3.drawImage(sp.pillar['l'+p.lane],cx-sw*0.4,yb-sh*0.8,sw*0.8,sh*0.8); }
-      g3.globalAlpha=e*(p.fever?1:0.85); const mw=lw*1.7, mh=46*(p.fever?1.3:1); g3.drawImage(sp.glow.white,cx-mw/2,yb-mh*0.62,mw,mh);   // 足元の白いもや
+      const big=p.big, r=Math.min(1,age/80), e=age<120?1:Math.max(0,1-(age-120)/(p.life-120)), lw=L.lw*(big?1.25:(p.fever?1.08:1)), sw=lw/0.78, sh=(L.lineY-L.vpY)*(big?1.0:0.88)*(0.35+0.65*r), cx=L.mx+L.lw*(p.lane+0.5), yb=L.lineY+4;
+      g3.globalAlpha=e*e*(big||p.fever?1:0.9); g3.drawImage(sp.pillar['l'+p.lane],cx-sw/2,yb-sh,sw,sh); if(big){ g3.globalAlpha=e*0.5; g3.drawImage(sp.pillar['l'+p.lane],cx-sw*0.4,yb-sh*0.8,sw*0.8,sh*0.8); }
+      g3.globalAlpha=e*(big?1:0.85); const mw=lw*1.7, mh=46*(big?1.3:1); g3.drawImage(sp.glow.white,cx-mw/2,yb-mh*0.62,mw,mh);   // 足元の白いもや
       fxMark(cx-Math.max(sw,mw)/2,yb-sh,Math.max(sw,mw),sh+mh); continue; }
     if(p.k==='f'){ const e=1-u, z=p.size*(0.6+0.6*Math.sqrt(u)); g3.globalAlpha=e*e; g3.drawImage(sp.flash,p.x-z,p.y-z*0.62,z*2,z*1.24); fxMark(p.x-z,p.y-z*0.62,z*2,z*1.24); continue; }
     const x=p.x+p.vx*t, y=p.y+p.vy*t+0.5*p.g*t*t, g=p.k==='a'?g2:g3;
@@ -1066,32 +1126,35 @@ function draw(){
   for(const b of [bar-1,bar,bar+1]){ const q=Q[b]; if(!q) continue;
     const tau=(q.target-st)/BEAT; if(tau>P3.TMAX) continue;
     let alpha=Math.min(1,(P3.TMAX-tau)/0.6);
-    { const past=st-q.target; if(past>0.03) alpha*=Math.max(0,1-(past-0.03)/0.22); }   // v3.10：判定ラインを過ぎたらすぐ消す（手前で巨大化させない）
+    const past=st-q.target, untapped=!q.judged||q.noTap; let reveal=false, tauD=tau;
+    if(!untapped){ const f0=Math.max(0.03,(q.jst===undefined?q.target:q.jst)-q.target); if(past>f0) alpha*=Math.max(0,1-(past-f0)/0.22); }   // v3.10：判定ラインを過ぎたらすぐ消す（判定が遅いときは判定した時点から）
+    else if(past>WIN_D){ reveal=true; tauD=-WIN_D/BEAT; alpha*=Math.max(0,1-(past-WIN_D)/0.5); }   // v3.12：叩かずに過ぎた→正解ゲートを緑に光らせて「あれが正解」と見せる
     if(alpha<=0) continue;
-    sets.push({b,q,tau,alpha}); }
+    tauD=Math.max(tauD,-WIN_D/BEAT);   // 遅いタップ（おしい）でも、FAIR の窓の位置より手前へは進めない（巨大化させない）
+    sets.push({b,q,tau:tauD,alpha,reveal}); }
   if(sets.length>2) sets.splice(sets.findIndex(o=>o.b===bar+1),1);   // 通り抜け中の組があるうちは、奥の組はまだ出さない
   for(const o of sets){ const {b,q,tau}=o; if(q._g0===undefined) q._g0=now;
     const alpha=o.alpha*Math.min(1,(now-q._g0)/250);                 // 出現はふわっと
     const s=projS(tau), yB=projY(s), h0=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), rects=[], states=[];   // パネルの下端＝地面の位置（target で判定ライン）
     for(let i=0;i<3;i++){ const X=mx+lw*(i+0.5)-W/2, w=gw0*s, h=h0*s, x=projX(X,s)-w/2, y=yB-h;
       rects.push({x,y,s}); L.notes.push({bar:b,i,x,y,w,h,s,tau,bottom:yB,dom:true});
-      const stt=!q.judged?'':i===q.correct?'gc':i===q.tapLane?'gw':'gd'; states.push(stt);
+      const stt=o.reveal?(i===q.correct?'gc':'gd'):!q.judged?'':i===q.correct?'gc':i===q.tapLane?'gw':'gd'; states.push(stt);
       if(stt!=='gd') gateGlow(projX(X,s),yB,w,s,stt?stt:i,alpha); }   // パネルの下の薄い反射グロー（浮遊感）
     g2.globalAlpha=1; const sl=b&1; used[sl]=true; ovGates(sl,q,gw0,h0,rects,alpha.toFixed(3),b===bar-1?3:b===bar?2:1,states); }
   for(const sl of [0,1]) if(!used[sl]) ovHideChips(sl);
   // 判定表示
   drawCombo(now,fever);   // v3.11：大きなコンボ数（ゲートより下の層＝ゲートの判読を妨げない）
   drawFx(now,fever,'p');   // バースト・粒子
-  if(G.lastJudge){const ms=now-G.lastJudge.t, a=ms/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.res];
+  if(G.lastJudge){const ms=now-G.lastJudge.t, a=ms/600; if(a<1){const q=G.lastJudge.q,[tx,c]=JTXT[q.close?'CLOSE':q.res];
     const gh=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), y=lineY-gh-34-a*14; g2.globalAlpha=1-a*a;
     // v3.10：拡大ポップ（0.6→1.25→1、正解のみ）＋グロー
-    const good=q.res==='PERFECT'||q.res==='GREAT'||q.res==='GOOD', u=Math.min(1,ms/170), pop=good?(u<0.55?0.6+0.65*(u/0.55):1.25-0.25*((u-0.55)/0.45)):1;
+    const good=q.pts>0||q.close, u=Math.min(1,ms/170), pop=good?(u<0.55?0.6+0.65*(u/0.55):1.25-0.25*((u-0.55)/0.45)):1;
     const s=fitText(tx,W*0.8/(good?1.25:1),34,'900'); g2.fillStyle=c; g2.textAlign='center'; g2.textBaseline='middle';
     g2.save(); g2.translate(W/2,y); g2.scale(pop,pop);
     g2.shadowColor=c; g2.shadowBlur=good?22:14; g2.fillText(tx,0,0);
     if(q.res==='PERFECT'){ g2.shadowBlur=0; g2.globalAlpha*=0.55*(1-u*0.6); g2.fillStyle='#fff'; g2.fillText(tx,0,-1); }
     g2.restore(); g2.globalAlpha=1-a*a; g2.shadowBlur=0;
-    let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
+    let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&q.res!=='WRONG'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
     if(q.noTap) sub='タップなし';
     if(sub){g2.font='700 15px -apple-system,sans-serif';g2.fillStyle='rgba(255,255,255,.85)';g2.fillText(sub,W/2,y+28);}
     g2.globalAlpha=1;}}
@@ -1141,7 +1204,10 @@ function draw(){
   }
   // v3.2：予告（次の問題の表示）は廃止。次の問題を前もって作る仕組みは内部でそのまま
   // レベル変化のお知らせ（フィールド上部）
-  if(G.lvFx){ const a=(now-G.lvFx.t)/900; if(a<1){ const up=G.lvFx.up, t=up?`LEVEL UP!  Lv.${G.lvFx.lv}`:`Lv.${G.lvFx.lv} に下がる`;
+  if(G.lvFx){ // v3.12：問題ボックス直下に出す。判定文字の上端と重なる小さい画面では、判定文字が消えてから出す
+    if(G.lastJudge&&G.lvFx.t0===undefined){ const q=G.lastJudge.q, gh=Math.round((qMath(q).f?L.noteHM:noteH)*1.22), jy=lineY-gh-34-24;
+      G.lvFx.t0=G.lvFx.t; if(jy<fieldTop+28+18&&now-G.lastJudge.t<600) G.lvFx.t=G.lastJudge.t+600; }
+    const a=(now-G.lvFx.t)/900; if(a>=0&&a<1){ const up=G.lvFx.up, t=up?`LEVEL UP!  Lv.${G.lvFx.lv}`:`Lv.${G.lvFx.lv} に下がる`;
     g2.globalAlpha=1-a*a; fitText(t,innerW,up?26:22,'900'); g2.fillStyle=up?'#ffd24a':'#ff5a6e'; g2.shadowColor=g2.fillStyle; g2.shadowBlur=12;
     g2.fillText(t,cx,fieldTop+28-a*10); g2.shadowBlur=0; g2.globalAlpha=1; } }
   // 拍インジケータ（1〜3拍：考える／4拍：答える）
@@ -1214,7 +1280,8 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
   judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},get PT(){return PT;},burst,initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
-  consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
+  JUDGES,JNAMES,judgeOf,loadBest,saveBest,BEST_KEY,
+  consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_D,WIN_FAIR:WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,FEVER_COMBO,FEVER_BARS,FEVER_MUL,JUDGES}};
 </script>
 <!-- ゲーム用アクセス集計ビーコン: beatcalc（NUMBEAT）用 -->
 <script>
