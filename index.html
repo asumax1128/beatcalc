@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3.4</title>
+<title>BEAT×CALC v3.5</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
@@ -42,6 +42,39 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 .cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--dim)}
 .cell b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .cell.w{grid-column:span 2}
+/* v3.5：リザルト演出（ランク・カウントアップ・バッジ・紙吹雪・段階フェードイン） */
+#result{overflow:hidden}
+#rBox{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;transform-origin:50% 50%}
+#rFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.rhead{display:flex;flex-direction:column;align-items:center;margin-top:2px}
+.rank{font-size:min(80px,21vw);font-weight:900;font-style:italic;line-height:1.02;height:1.02em;padding:0 .12em;letter-spacing:.02em;opacity:0}
+.rank span{display:inline-block}
+.rank.show{animation:rankIn .6s cubic-bezier(.2,1.5,.4,1) forwards}
+@keyframes rankIn{0%{opacity:0;transform:scale(2.6) rotate(-6deg);filter:brightness(3) blur(3px)}55%{opacity:1;transform:scale(.9) rotate(1deg);filter:brightness(1.8) blur(0)}100%{opacity:1;transform:none;filter:none}}
+.rk-SSS span{background:linear-gradient(90deg,#ff5a6e,#ffd24a,#5dffa8,#45e0ff,#b88cff,#ff4fa3,#ff5a6e);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(255,210,74,.9)) drop-shadow(0 0 26px rgba(255,79,163,.55));animation:rainbow 1.6s linear 2}
+@keyframes rainbow{to{background-position:300% 0}}
+.rk-SS span{background:linear-gradient(180deg,#fff6c8,#ffd24a 55%,#d99a1a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(255,210,74,.85)) drop-shadow(0 0 22px rgba(255,170,40,.4))}
+.rk-S span{background:linear-gradient(180deg,#ffffff,#cfe9ff 50%,#7fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 9px rgba(127,216,255,.85))}
+.rk-A span{color:#5dffa8;text-shadow:0 0 14px rgba(93,255,168,.55)}
+.rk-B span{color:#45e0ff;text-shadow:0 0 10px rgba(69,224,255,.4)}
+.rk-C span{color:#8fb0ff;text-shadow:0 0 8px rgba(143,176,255,.3)}
+.rk-D span{color:#b39cf0}
+.rk-E span{color:#b8a3c4}
+.rk-F span{color:#9aa3b8}
+.rk-G span{color:#6f7891}
+#result .score{margin:2px 0 0}
+#rBadges{display:flex;gap:8px;justify-content:center;min-height:0;margin-top:6px}
+.badge{font-size:13px;font-weight:900;letter-spacing:.12em;padding:5px 12px;border-radius:999px;opacity:0}
+.badge.fc{color:#071021;background:linear-gradient(180deg,#9ff6ff,#45e0ff);box-shadow:0 0 14px rgba(69,224,255,.6)}
+.badge.ap{color:#2a1a00;background:linear-gradient(180deg,#fff3b0,#ffd24a);box-shadow:0 0 16px rgba(255,210,74,.7)}
+.badge.show{animation:badgeIn .45s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes badgeIn{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:none}}
+#result .grid{margin:10px 0 4px}
+#result .cell{padding:7px 12px}
+#result .cell b{font-size:19px}
+#result.play .fi{opacity:0;animation:fadeUp .35s ease-out forwards;animation-delay:calc(.15s + var(--i)*.05s)}
+@keyframes fadeUp{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+#result.skip .fi,#result.skip .rank.show,#result.skip .badge.show,#result.skip .rank span{animation-delay:0s!important;animation-duration:.01s!important}
 /* v3.3：数式を含む問題文と候補は DOM（HTML＋KaTeX）で canvas の上に重ねる */
 #ov{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;overflow:hidden}
 #ov.on{display:block}
@@ -61,7 +94,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3.4</div>
+ <div class="ver">BEAT×CALC v3.5</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -91,9 +124,12 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 </section>
 
 <section id="result" class="screen">
+ <canvas id="rFx"></canvas>
+ <div id="rBox">
  <div class="ver" style="margin:0">RESULT</div>
- <div class="score" id="rScore">0</div>
+ <div class="rhead"><div class="rank" id="rRank"><span>-</span></div><div class="score" id="rScore">0</div></div>
  <div class="note" id="rSub"></div>
+ <div id="rBadges"></div>
  <div class="grid">
   <div class="cell">基本点<b id="rBase">0</b></div>
   <div class="cell">FEVER分<b id="rFev">0</b></div>
@@ -109,13 +145,14 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
  </div>
  <button class="btn main" id="bRetry" style="margin-top:14px">もう1回</button>
  <button class="btn sub" id="bTitle">タイトルへ</button>
+ </div>
 </section>
 
 <script>
 'use strict';
 /* ===== 定数（設計書どおり） ===== */
 const BPM=128, BEAT=60/BPM, BAR=BEAT*4, S16=BEAT/4;
-const BARS=48, INTRO=4, NA=16, NB=16, NF=8, OUTRO=4;        // 4+16+16+8+4=48
+const BARS=44, INTRO=2, NA=16, NB=16, NF=8, OUTRO=2;        // v3.5：2+16+16+8+2=44（開始・終了の無出題区間を各4→2小節）
 const WIN_P=0.050, WIN_G=0.130, WIN_D=0.230;               // 判定窓（秒）
 const ACCEPT=0.400;                                         // この範囲のタップは「その問への回答」とみなす（窓外はMiss）
 const PT_P=100, PT_G=60, PT_D=30;                           // 判定点。1問の得点＝レベル×判定点（誤答・Missは0）
@@ -473,19 +510,19 @@ function scheduleStep(step,t){
     musicLP.frequency.setTargetAtTime(Math.min(cut,12000),t,0.3);}
   const lvl={intro:0,A:1,B:2,F:3,outro:-1}[sec];
   // キック
-  if(s%4===0){ if(!(sec==='outro'&&bar>=BARS-2)) kick(t, lvl>=2?1:0.85); }
+  if(s%4===0){ if(!(sec==='outro'&&bar>=BARS-1)) kick(t, lvl>=2?1:0.85); }   // アウトロ最後の1小節はキックなし
   if(lvl>=3&&s===14) kick(t,0.55);
   // ハット
   if(lvl===0){ if(s%4===2) hat(t,0.18); }
   else if(lvl===1){ if(s%2===0) hat(t, s%4===2?0.24:0.1); }
   else if(lvl>=2){ hat(t, s%4===2?0.26:(s%2===0?0.12:0.06), s%8===6 && lvl>=3); }
-  else if(lvl===-1&&bar<BARS-2){ if(s%4===2) hat(t,0.15); }
+  else if(lvl===-1&&bar<BARS-1){ if(s%4===2) hat(t,0.15); }
   // クラップ（2・4拍）
   if(lvl>=2&&(s===4||s===12)) clap(t,0.45);
   // 答える瞬間（4拍目）の合図：出題小節のみ
   if(isQuestionBar(bar)&&s===12) block(t,0.3,lvl>=2?2100:1750);
   // ベース
-  if(lvl>=1||sec==='intro'&&bar>=2){
+  if(lvl>=1||sec==='intro'&&bar>=INTRO-1){   // イントロ最後の1小節からベース
     const pat=lvl>=2?[0,3,6,8,10,14]:[0,4,8,12];
     if(pat.includes(s)){const oct=(lvl>=2&&(s===6||s===14))?12:0; tone(t,ch.r+oct,lvl>=2?0.16:0.22,lvl===0?0.18:0.3,'sawtooth',lvl>=2?900:600);}
   }else if(lvl===-1&&s===0){ tone(t,ch.r,BAR*0.9,0.22,'sawtooth',400); }
@@ -589,7 +626,71 @@ function finishGame(){
   $('rP').textContent=G.P;$('rG').textContent=G.G;$('rD').textContent=G.D;$('rM').textContent=G.M;$('rW').textContent=G.W;
   $('rEL').textContent=`${G.early}／${G.late}`;
   show('result');
+  resultFx();
 }
+/* ===== v3.5：ランクとリザルト演出 ===== */
+const RANKS=[['SSS',63000],['SS',58000],['S',52000],['A',45000],['B',38000],['C',31000],['D',24000],['E',17000],['F',10000],['G',-Infinity]];
+function rankOf(score){ for(const [r,t] of RANKS) if(score>=t) return r; return 'G'; }   // 純粋関数（検品で境界値を直接テスト）
+function badgesOf(g){ const total=NA+NB+NF; if(g.P===total) return ['ALL PERFECT']; if(g.W===0&&g.M===0&&g.correct===total) return ['FULL COMBO']; return []; }
+const COUNT_MS=900;           // スコアのカウントアップ時間
+let RES=null;                 // 演出の状態（検品用にも公開）
+function resultStop(){ if(!RES) return; cancelAnimationFrame(RES.raf); cancelAnimationFrame(RES.fxRaf); RES.done=true;
+  const c=document.getElementById('rFx'); c.getContext('2d').clearRect(0,0,c.width,c.height); }
+function resultFit(){ // ボタンまで画面内に収まるよう、必要なら全体を縮小（スクロールなし）
+  const sec=document.getElementById('result'), box=document.getElementById('rBox');
+  box.style.transform=''; box.style.margin='';
+  const cs=getComputedStyle(sec), avail=sec.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom), h=box.offsetHeight;
+  const k=Math.min(1,avail/h); if(k<1){ box.style.transform=`scale(${k})`; box.style.margin=`${-(h*(1-k))/2}px 0`; }
+  if(RES) RES.scale=k; return k; }
+function resultFx(){
+  resultStop();
+  const sec=document.getElementById('result'), rk=document.getElementById('rRank'), sc=document.getElementById('rScore'), bd=document.getElementById('rBadges');
+  const rank=rankOf(G.score), badges=badgesOf(G), hi=['SSS','SS','S'].includes(rank);
+  RES={rank,badges,score:G.score,start:performance.now(),raf:0,fxRaf:0,revealed:false,done:false,scale:1};
+  rk.className='rank rk-'+rank; rk.firstChild.textContent=rank;
+  bd.innerHTML=badges.map(b=>`<span class="badge ${b==='ALL PERFECT'?'ap':'fc'}">${b}</span>`).join('');
+  sec.classList.remove('play','skip');
+  sec.querySelectorAll('.grid .cell').forEach((e,i)=>{ e.classList.add('fi'); e.style.setProperty('--i',i); });   // 統計は段階的にフェードイン（ボタンは最初から操作可）
+  void sec.offsetWidth; sec.classList.add('play');
+  sc.textContent='0'; resultFit();
+  fanfare(rank);
+  const ease=x=>1-Math.pow(1-x,3);
+  const step=()=>{ const k=Math.min(1,(performance.now()-RES.start)/COUNT_MS);
+    sc.textContent=Math.round(RES.score*ease(k)).toLocaleString();
+    if(k<1) RES.raf=requestAnimationFrame(step); else reveal(); };
+  const reveal=()=>{ if(RES.revealed) return; RES.revealed=true; cancelAnimationFrame(RES.raf);
+    sc.textContent=RES.score.toLocaleString(); rk.classList.add('show'); bd.querySelectorAll('.badge').forEach(b=>b.classList.add('show'));
+    if(hi) confetti(rank); };
+  RES.skip=()=>{ if(RES.revealed) return; sec.classList.add('skip'); reveal(); };
+  RES.raf=requestAnimationFrame(step);
+}
+// 紙吹雪（S ランク以上のみ）。約1.3秒で消える軽い canvas 演出
+function confetti(rank){
+  const c=document.getElementById('rFx'), d=Math.min(window.devicePixelRatio||1,2), w=c.clientWidth, h=c.clientHeight;
+  c.width=Math.round(w*d); c.height=Math.round(h*d); const x=c.getContext('2d'); x.setTransform(d,0,0,d,0,0);
+  const n={SSS:150,SS:110,S:70}[rank], cols=rank==='SSS'?['#ff5a6e','#ffd24a','#5dffa8','#45e0ff','#b88cff','#ff4fa3']:rank==='SS'?['#ffd24a','#fff3b0','#ffb02e','#ffffff']:['#ffffff','#cfe9ff','#7fd8ff','#45e0ff'];
+  const P=[]; for(let i=0;i<n;i++){ const a=-Math.PI/2+(Math.random()-.5)*2.2, v=6+Math.random()*9;
+    P.push({x:w/2+(Math.random()-.5)*60,y:h*0.22,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:Math.random()*6,vr:(Math.random()-.5)*.4,s:4+Math.random()*5,c:cols[i%cols.length]}); }
+  const t0=performance.now(), LIFE=1300;
+  const f=()=>{ const t=performance.now()-t0; x.clearRect(0,0,w,h); if(t>LIFE||RES.done){ RES.fxEnd=t; return; }
+    x.globalAlpha=t>LIFE-500?(LIFE-t)/500:1;
+    for(const p of P){ p.vy+=0.32; p.vx*=0.985; p.vy*=0.985; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr;
+      x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.fillStyle=p.c; x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); x.restore(); }
+    RES.fxRaf=requestAnimationFrame(f); };
+  RES.fxRaf=requestAnimationFrame(f);
+}
+// ファンファーレ（既存のシンセ tone() を使用。曲と同程度の音量）
+function fanfare(rank){
+  if(!ctx) return; const t=ctx.currentTime+0.06, bus=ctx.createGain(); bus.gain.value=0.9; bus.connect(comp);
+  const hi=['SSS','SS','S'].includes(rank), mid=['A','B','C'].includes(rank);
+  const seq=hi?[[0,72,.12],[.11,76,.12],[.22,79,.12],[.33,84,.5]]:mid?[[0,69,.14],[.14,72,.14],[.28,76,.45]]:[[0,64,.16],[.18,67,.4]];
+  seq.forEach(([dt,m,du])=>{ tone(t+dt,m,du,0.13,'square',3200,bus); tone(t+dt,m+12,du,0.05,'triangle',4000,bus); });
+  const end=seq[seq.length-1][0], ch=hi?[60,64,67,72]:mid?[57,60,64]:[52,55,59];
+  ch.forEach(m=>tone(t+end,m,1.1,0.07,'sawtooth',2400,bus)); tone(t+end,ch[0]-12,1.1,0.22,'sawtooth',600,bus);
+  if(hi){ noise(t+end,0.9,0.12,'highpass',6000,0.7,bus); kick(t+end,0.8,bus); }
+}
+document.getElementById('result').addEventListener('pointerdown',()=>{ if(RES&&RES.skip) RES.skip(); });   // タップでカウントアップをスキップ
+addEventListener('resize',()=>{ if(mode==='result') resultFit(); });
 
 /* ===== 描画 ===== */
 const cv=document.getElementById('cv'), g2=cv.getContext('2d');
@@ -808,8 +909,8 @@ $('bSet').onclick=()=>{show('settings');};
 $('bSetBack').onclick=()=>show('title');
 $('offRange').oninput=e=>setOffset(+e.target.value);
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>setOffset(offsetMs+ +b.dataset.d));
-$('bRetry').onclick=startGame;
-$('bTitle').onclick=()=>{mode='title';show('title');};
+$('bRetry').onclick=()=>{resultStop();startGame();};
+$('bTitle').onclick=()=>{resultStop();mode='title';show('title');};
 
 let cal=null;
 function calStart(){
@@ -841,7 +942,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
 </script>
 </body>
