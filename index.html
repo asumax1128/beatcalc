@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.14</title>
+<title>NUMBEAT v3.15</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
+/* v3.15：オンラインランキング（リザルトで登録・タイトル／リザルトから TOP50 表示）。判定・得点・ランク計算は不変。 */
 /* v3.14：誤答・Miss（「おしい」含む）時のレベルダウンを −3 → −1 に変更（下限 Lv1）。 */
 /* v3.13：レベル構成の差し替え（Lv7 最大公約数／Lv8 素数の判定／Lv17 2次関数の頂点を新設、三角形の内角・1次方程式・円周角を廃止、並び替え）。
    v3.12：判定7段階（PERFECT／EXCELLENT／GREAT／GOOD／OK／FAIR／MISS）・おしい表示・自己ベスト・ランクの溜め・タイトル文の最小化。
@@ -109,6 +110,51 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 #result.play .fi{opacity:0;animation:fadeUp .35s ease-out forwards;animation-delay:calc(.15s + var(--i)*.05s)}
 @keyframes fadeUp{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
 #result.skip .fi,#result.skip .rank.show,#result.skip .badge.show,#result.skip .rank span{animation-delay:0s!important;animation-duration:.01s!important}
+/* v3.15：オンラインランキング（登録欄・ボタン行・一覧オーバーレイ） */
+.brow{display:flex;gap:10px;width:min(320px,86vw);margin-top:12px}
+.brow .btn.sub{width:auto;flex:1;margin-top:0;padding:12px 0;font-size:15px}
+#rReg{display:flex;gap:8px;width:min(320px,86vw);margin-top:10px}
+#rName{flex:1;min-width:0;font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:#0f0b1f;border:1px solid rgba(184,140,255,.45);border-radius:12px;padding:9px 12px;outline:none}
+#rName:focus{border-color:#ff8fd8;box-shadow:0 0 0 2px rgba(255,79,163,.25)}
+#rName::placeholder{color:#6f6890}
+#bReg{flex:none;padding:0 14px;font-size:14px;color:#071021;background:linear-gradient(180deg,#9ff6ff,#45e0ff);border-radius:12px}
+#bReg:disabled{color:var(--dim);background:var(--card);border:1px solid var(--line);cursor:default}
+#rRegMsg{min-height:1.5em;margin-top:5px;font-size:13px;line-height:1.5;color:var(--dim);text-align:center;max-width:min(330px,90vw)}
+#rRegMsg.ok{color:#ffd24a;font-weight:800}
+#rRegMsg.ng{color:#ff8a98}
+#result .rbtns .btn.main{margin-top:6px;padding:14px 0}
+@media (max-height:740px){   /* 低い画面：登録欄のぶんの高さを余白と文字サイズで吸収（縮小率を v3.14 以上に保つ） */
+ #result{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+ #result .rank{font-size:min(68px,18vw)}
+ #result #rSub{font-size:11px;line-height:1.45}
+ #result .grid{gap:6px;margin:8px 0 2px}
+ #result .cell{padding:5px 12px}
+ #result .cell.j{padding:3px 12px}
+ #rReg{margin-top:8px}
+ #rName{padding:7px 12px}
+ #rRegMsg{margin-top:3px}
+}
+#rkOv{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(6,4,16,.78);padding:16px 12px calc(16px + env(safe-area-inset-bottom,0px))}
+#rkOv.on{display:flex}
+#rkPanel{display:flex;flex-direction:column;width:min(420px,100%);max-height:100%;background:linear-gradient(180deg,#1b1433,#120d24);border:1px solid rgba(184,140,255,.45);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 30px rgba(255,79,163,.15);overflow:hidden}
+#rkHead{display:flex;align-items:baseline;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+#rkHead h2{margin:0;font-size:19px;letter-spacing:.06em}
+#rkTotal{font-size:12px;color:var(--dim)}
+#rkList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 10px;min-height:120px}
+.rkRow{display:grid;grid-template-columns:3.1em minmax(0,1fr) auto 3.2em 2.6em;gap:6px;align-items:center;padding:7px 6px;border-radius:10px;font-size:14px;white-space:nowrap}
+.rkRow+.rkRow{border-top:1px solid rgba(59,45,94,.55)}
+.rkRow .rp{font-weight:900;text-align:right;color:var(--dim)}
+.rkRow.t1 .rp{color:#ffd24a}.rkRow.t2 .rp{color:#dfe6f5}.rkRow.t3 .rp{color:#ffb35c}
+.rkRow .rn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.rkRow .rs{font-weight:900;text-align:right;font-variant-numeric:tabular-nums}
+.rkRow .rl2{font-size:12px;color:var(--dim);text-align:right}
+.rkRow .rr{font-weight:900;font-style:italic;text-align:center}
+.rkRow.me{background:linear-gradient(90deg,rgba(255,79,163,.28),rgba(184,140,255,.18));border-top-color:transparent;box-shadow:inset 0 0 0 1px rgba(255,143,216,.6)}
+.rkRow.me+.rkRow{border-top-color:transparent}
+#rkMsg{padding:28px 10px;text-align:center;color:var(--dim);font-size:14px;line-height:1.7}
+#rkMsg.ng{color:#ff8a98}
+#rkFoot{display:flex;gap:10px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+#rkFoot .btn{flex:1;margin:0;width:auto}
 /* v3.3：数式を含む問題文と候補は DOM（HTML＋KaTeX）で canvas の上に重ねる */
 #ov{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;overflow:hidden}
 /* v3.10：光の演出専用の canvas（ゲートの上に重ねる。入力は素通し） */
@@ -164,11 +210,11 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.14</div>
+ <div class="ver">NUMBEAT v3.15</div>
  <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
  <div class="best" id="tBest"></div>
  <button class="btn main" id="bStart">スタート</button>
- <button class="btn sub" id="bSet">音ズレ補正</button>
+ <div class="brow"><button class="btn sub" id="bRankT">ランキング</button><button class="btn sub" id="bSet">音ズレ補正</button></div>
  <div class="foot" id="offInfo">補正 0 ms</div>
 </section>
 
@@ -220,10 +266,22 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   <div class="cell j"><span style="color:#ff5a6e">Miss</span><b id="rM">0</b></div>
   <div class="cell w">早／遅<b id="rEL">0／0</b></div>
  </div>
- <button class="btn main" id="bRetry" style="margin-top:14px">もう1回</button>
- <button class="btn sub" id="bTitle">タイトルへ</button>
+ <div id="rReg"><input id="rName" type="text" maxlength="12" placeholder="ニックネーム（12文字まで）" autocomplete="nickname" enterkeyhint="send" aria-label="ニックネーム"><button class="btn" id="bReg">ランキングに登録</button></div>
+ <div id="rRegMsg" aria-live="polite"></div>
+ <div class="rbtns">
+ <button class="btn main" id="bRetry">もう1回</button>
+ <div class="brow"><button class="btn sub" id="bTitle">タイトルへ</button><button class="btn sub" id="bRankR">ランキング</button></div>
+ </div>
  </div>
 </section>
+
+<div id="rkOv" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
+ <div id="rkPanel">
+  <div id="rkHead"><h2 id="rkTitle">ランキング TOP50</h2><span id="rkTotal"></span></div>
+  <div id="rkList"><div id="rkMsg">読み込み中…</div></div>
+  <div id="rkFoot"><button class="btn sub" id="bRkReload">再読み込み</button><button class="btn sub" id="bRkClose">閉じる</button></div>
+ </div>
+</div>
 
 <script>
 'use strict';
@@ -768,6 +826,7 @@ function finishGame(){
   $('rEL').textContent=`${G.early}／${G.late}`;
   G.newRec=saveBest(G.score,G.maxAsked,rankOf(G.score,G.correct,G.P,G.W,G.M));   // v3.12：自己ベスト（項目ごとに更新）
   ['Score','Lv','Rank'].forEach(k=>$('nr'+k).classList.toggle('on',false));
+  if(typeof regReset==='function') regReset();   // v3.15：登録欄はプレイごとにリセット（名前は前回の登録名）
   show('result');
   resultFx();
 }
@@ -1233,6 +1292,8 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{
   if(e.repeat) return;
+  if(rkOpen()){ if(e.key==='Escape') rkClose(); return; }   // v3.15：ランキング表示中はゲーム操作キーを無視
+  const tg=e.target; if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA')) return;   // v3.15：名前の入力中は D/F/J を奪わない
   if(mode==='calib'){ calTap(e.timeStamp||performance.now()); return; }
   const k=e.key.toLowerCase(); const lane={d:0,f:1,j:2}[k];
   if(lane!==undefined){ e.preventDefault(); onLane(lane,e.timeStamp||performance.now()); }
@@ -1250,8 +1311,84 @@ $('bSet').onclick=()=>{show('settings');};
 $('bSetBack').onclick=()=>show('title');
 $('offRange').oninput=e=>setOffset(+e.target.value);
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>setOffset(offsetMs+ +b.dataset.d));
-$('bRetry').onclick=()=>{resultStop();startGame();};
+$('bRetry').onclick=()=>{resultStop();rkClose();startGame();};
 $('bTitle').onclick=()=>{resultStop();mode='title';show('title');};
+
+/* ===== v3.15：オンラインランキング（GAS）。通信の成否はゲーム進行に影響させない ===== */
+let RANK_URL='https://script.google.com/macros/s/AKfycbwzxpbukwRhsE2cxmP7q2CX8thPSXfP1VrLjfVw2-DJammoOfmjLUyYJnZEBKyuZib-_w/exec';
+const NAME_KEY='numbeat_name', NAME_MAX=12, RK_TIMEOUT=15000;
+const RK_NET_MSG='通信できませんでした。電波のいいところで もう一度お試しください';
+const normName=v=>Array.from(String(v||'').replace(/\s+/g,' ').trim()).slice(0,NAME_MAX).join('');
+function loadName(){ try{ return localStorage.getItem(NAME_KEY)||''; }catch(e){ return ''; } }
+function saveName(n){ try{ localStorage.setItem(NAME_KEY,n); }catch(e){} }
+// fetch＋タイムアウト。POST は text/plain（プリフライトなし）。GAS のリダイレクトは fetch が追う
+async function rkFetch(body){
+  const ac=typeof AbortController!=='undefined'?new AbortController():null, tm=ac?setTimeout(()=>ac.abort(),RK_TIMEOUT):0;
+  try{
+    const opt={method:body?'POST':'GET',redirect:'follow',cache:'no-store',signal:ac?ac.signal:undefined};
+    if(body){ opt.headers={'Content-Type':'text/plain;charset=utf-8'}; opt.body=JSON.stringify(body); }
+    const r=await fetch(RANK_URL,opt); if(!r.ok) throw new Error('http '+r.status);
+    const o=await r.json(); if(!o||typeof o!=='object') throw new Error('bad json');
+    return o;
+  }finally{ clearTimeout(tm); }
+}
+// --- 登録（リザルト画面） ---
+const REG={sent:new Set(),busy:false,play:0};   // sent：このプレイで登録ずみの名前
+function regUI(){ const b=$('bReg'), n=normName($('rName').value);
+  if(REG.busy){ b.disabled=true; b.textContent='送信中…'; return; }
+  const done=REG.sent.has(n); b.disabled=done||!n; b.textContent=done?'登録ずみ':'ランキングに登録'; }
+function regMsg(t,cls){ const m=$('rRegMsg'); m.textContent=t; m.className=cls||''; if(mode==='result') resultFit(); }   // 2行になっても画面内に収める
+function regReset(){ REG.sent=new Set(); REG.busy=false; REG.play++; $('rName').value=loadName(); regMsg(''); regUI(); }
+async function regSend(){
+  const n=normName($('rName').value); if(REG.busy) return;
+  if(!n){ regMsg('ニックネームを入れてください','ng'); return; }
+  if(REG.sent.has(n)) return;
+  $('rName').value=n; $('rName').blur();
+  const play=REG.play, rec={name:n,score:G.score,level:G.maxAsked,rank:rankOf(G.score,G.correct,G.P,G.W,G.M)};
+  REG.busy=true; regUI(); regMsg('送信中…');
+  let o=null, err=null;
+  try{ o=await rkFetch(rec); }catch(e){ err=e; }
+  if(play!==REG.play) return;   // 送信中に次のプレイへ進んだ：結果は表示しない
+  REG.busy=false;
+  if(err){ regMsg(RK_NET_MSG,'ng'); regUI(); return; }
+  if(!o.ok){ regMsg('登録できませんでした'+(o.error?'（'+String(o.error).slice(0,40)+'）':''),'ng'); regUI(); return; }
+  REG.sent.add(n); saveName(n); regUI();
+  if(Array.isArray(o.ranking)) RK.data={ranking:o.ranking,total:o.total};
+  const pos=+o.pos||0, tot=+o.total||0;
+  if(o.updated){ regMsg(pos?`${pos}位にランクイン！`+(tot?`（${tot}人中）`:''):'登録しました！','ok'); }
+  else{ const mine=Array.isArray(o.ranking)?o.ranking.find(x=>x&&x.name===n):null;
+    regMsg(mine?`この名前のベストは ${(+mine.score).toLocaleString()}点（${mine.pos||pos}位）`
+      :`この名前には もっと高い記録があります`+(pos?`（${pos}位）`:'')); }   // 今回のスコアでは更新されない
+}
+$('bReg').onclick=regSend;
+$('rName').addEventListener('input',regUI);
+$('rName').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){ e.preventDefault(); regSend(); } });
+$('rReg').addEventListener('pointerdown',e=>e.stopPropagation());   // 入力欄に触れてもカウントアップのスキップは起こさない
+// --- 一覧（オーバーレイ） ---
+const RK={data:null,seq:0};
+const rkOpen=()=>$('rkOv').classList.contains('on');
+function rkRender(d){ const list=$('rkList'), me=loadName(); list.textContent='';
+  const rows=Array.isArray(d.ranking)?d.ranking:[];
+  $('rkTotal').textContent=d.total?`全${(+d.total).toLocaleString()}人`:'';
+  if(!rows.length){ const m=document.createElement('div'); m.id='rkMsg'; m.textContent='まだ登録がありません'; list.appendChild(m); return; }
+  let meRow=null;
+  for(const x of rows.slice(0,50)){ const r=document.createElement('div'), p=+x.pos||0;
+    r.className='rkRow'+(p>=1&&p<=3?' t'+p:'')+(me&&x.name===me?' me':''); if(me&&x.name===me&&!meRow) meRow=r;
+    const c=(cls,t)=>{ const e=document.createElement('span'); e.className=cls; e.textContent=t; r.appendChild(e); };
+    c('rp',p+'位'); c('rn',String(x.name)); c('rs',(+x.score||0).toLocaleString()); c('rl2','Lv.'+(+x.level||0));
+    const rs=document.createElement('span'), ri=document.createElement('span'); rs.className='rr rk-'+String(x.rank).replace(/[^A-Z]/g,'');
+    ri.textContent=String(x.rank); rs.appendChild(ri); r.appendChild(rs); list.appendChild(r); }   // ランクの色はリザルトと同じ .rk-X span
+  if(meRow) meRow.scrollIntoView({block:'center'}); }
+function rkErr(t){ const list=$('rkList'); list.textContent=''; const m=document.createElement('div'); m.id='rkMsg'; m.className=t?'ng':''; m.textContent=t||'読み込み中…'; list.appendChild(m); }
+async function rkLoad(){ const seq=++RK.seq; rkErr(''); $('rkTotal').textContent='';
+  try{ const o=await rkFetch(null); if(seq!==RK.seq) return; if(!o.ok||!Array.isArray(o.ranking)) throw new Error('ng');
+    RK.data={ranking:o.ranking,total:o.total}; rkRender(RK.data); }
+  catch(e){ if(seq===RK.seq) rkErr(RK_NET_MSG); } }
+function rkShow(){ $('rkOv').classList.add('on'); rkLoad(); $('bRkClose').focus({preventScroll:true}); }
+function rkClose(){ RK.seq++; $('rkOv').classList.remove('on'); }
+$('bRankT').onclick=rkShow; $('bRankR').onclick=rkShow;
+$('bRkClose').onclick=rkClose; $('bRkReload').onclick=rkLoad;
+$('rkOv').addEventListener('pointerdown',e=>{ if(e.target.id==='rkOv') rkClose(); });   // パネルの外をタップしても閉じる
 
 let cal=null;
 function calStart(){
@@ -1285,6 +1422,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
   judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},get PT(){return PT;},burst,initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   JUDGES,JNAMES,judgeOf,loadBest,saveBest,BEST_KEY,
+  get RANK_URL(){return RANK_URL;},set RANK_URL(u){RANK_URL=u;},NAME_KEY,regSend,rkShow,rkClose,rkLoad,get REG(){return REG;},get RK(){return RK;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_D,WIN_FAIR:WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,FEVER_COMBO,FEVER_BARS,FEVER_MUL,JUDGES}};
 </script>
 <!-- ゲーム用アクセス集計ビーコン: beatcalc（NUMBEAT）用 -->
