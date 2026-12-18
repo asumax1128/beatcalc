@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>BEAT×CALC v3.5</title>
+<title>BEAT×CALC v3.6</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
@@ -94,7 +94,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--cy)}
 
 <section id="title" class="screen on">
  <h1 class="logo"><span class="b">BEAT</span><span class="x">×</span>CALC</h1>
- <div class="ver">BEAT×CALC v3.5</div>
+ <div class="ver">BEAT×CALC v3.6</div>
  <p class="how">1小節に1問。問題を見て、<b>正解のノーツが線に重なる瞬間</b>にそのレーンをタップ。<br>4拍目が「答える瞬間」です。<br>2コンボごとにレベルUP（最高 Lv.20）、ミスで 3レベルDOWN。<br><span style="color:var(--dim);font-size:13px">PC：D／F／J キー</span></p>
  <button class="btn main" id="bStart">スタート</button>
  <button class="btn sub" id="bSet">音ズレ補正</button>
@@ -629,8 +629,21 @@ function finishGame(){
   resultFx();
 }
 /* ===== v3.5：ランクとリザルト演出 ===== */
-const RANKS=[['SSS',63000],['SS',58000],['S',52000],['A',45000],['B',38000],['C',31000],['D',24000],['E',17000],['F',10000],['G',-Infinity]];
-function rankOf(score){ for(const [r,t] of RANKS) if(score>=t) return r; return 'G'; }   // 純粋関数（検品で境界値を直接テスト）
+// v3.6：ランクは複合評価ポイント（0〜100）で決める。得点の付け方は変えない
+const SCORE_MAX=65200, RANK_Q=40;
+const RANKS=[['SSS',90],['SS',80],['S',70],['A',60],['B',50],['C',40],['D',30],['E',20],['F',10],['G',-Infinity]];
+// 評価ポイント＝スコア率×0.5＋正解率×0.3＋Perfect率×0.2（correct＝Perfect＋Great＋Good の数）。純粋関数
+function rankPoints(score,correct,perfect){
+  const p=(score/SCORE_MAX*100)*0.5+(correct/RANK_Q*100)*0.3+(perfect/RANK_Q*100)*0.2;
+  return Math.round(p*1e9)/1e9;   // 浮動小数の誤差でしきい値（60.0 など）を割らないよう丸める
+}
+// 上限ルール：誤答＋Miss が1以上なら SSS にせず SS。純粋関数
+function rankOf(score,correct,perfect,wrong,miss){
+  const pt=rankPoints(score,correct,perfect); let r='G';
+  for(const [k,t] of RANKS) if(pt>=t){ r=k; break; }
+  if(r==='SSS'&&(wrong+miss)>=1) r='SS';
+  return r;
+}
 function badgesOf(g){ const total=NA+NB+NF; if(g.P===total) return ['ALL PERFECT']; if(g.W===0&&g.M===0&&g.correct===total) return ['FULL COMBO']; return []; }
 const COUNT_MS=900;           // スコアのカウントアップ時間
 let RES=null;                 // 演出の状態（検品用にも公開）
@@ -645,7 +658,7 @@ function resultFit(){ // ボタンまで画面内に収まるよう、必要な�
 function resultFx(){
   resultStop();
   const sec=document.getElementById('result'), rk=document.getElementById('rRank'), sc=document.getElementById('rScore'), bd=document.getElementById('rBadges');
-  const rank=rankOf(G.score), badges=badgesOf(G), hi=['SSS','SS','S'].includes(rank);
+  const rank=rankOf(G.score,G.correct,G.P,G.W,G.M), badges=badgesOf(G), hi=['SSS','SS','S'].includes(rank);
   RES={rank,badges,score:G.score,start:performance.now(),raf:0,fxRaf:0,revealed:false,done:false,scale:1};
   rk.className='rank rk-'+rank; rk.firstChild.textContent=rank;
   bd.innerHTML=badges.map(b=>`<span class="badge ${b==='ALL PERFECT'?'ap':'fc'}">${b}</span>`).join('');
@@ -942,8 +955,27 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 
 /* ===== 検品用フック（画面・ゲーム進行には影響しない） ===== */
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
-  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
+  judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_G,WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,PT_P,PT_G,PT_D,FEVER_COMBO,FEVER_BARS,FEVER_MUL}};
+</script>
+<!-- ゲーム用アクセス集計ビーコン: beatcalc（BEAT×CALC）用 -->
+<script>
+(function(){try{
+if(location.protocol==='file:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')return;
+var GAME_ID='beatcalc';
+if(/[?&]nocount=1/.test(location.search)){try{localStorage.setItem('np_nocount','1');}catch(e){}}
+try{if(localStorage.getItem('np_nocount')==='1')return;}catch(e){}
+var page='game:'+GAME_ID;
+var d=new Date();
+var day=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+var key='np_seen_'+page+'_'+day;var first='1';
+try{if(localStorage.getItem(key)){first='0';}else{localStorage.setItem(key,'1');}}catch(e){}
+var img=new Image();
+img.src='https://script.google.com/macros/s/AKfycbxND2gu0wemH-EWBlLZJOPm-rUgLVVdUlm_H582wH0aKxeCLADhoU25P5o1ZpjTP294TA/exec'
++'?page='+encodeURIComponent(page)
++'&title='+encodeURIComponent(document.title)
++'&u='+first;
+}catch(e){}})();
 </script>
 </body>
 </html>
