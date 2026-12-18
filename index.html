@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.12</title>
+<title>NUMBEAT v3.13</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
-/* v3.12：判定7段階（PERFECT／EXCELLENT／GREAT／GOOD／OK／FAIR／MISS）・おしい表示・自己ベスト・ランクの溜め・タイトル文の最小化。
+/* v3.13：レベル構成の差し替え（Lv7 最大公約数／Lv8 素数の判定／Lv17 2次関数の頂点を新設、三角形の内角・1次方程式・円周角を廃止、並び替え）。
+   v3.12：判定7段階（PERFECT／EXCELLENT／GREAT／GOOD／OK／FAIR／MISS）・おしい表示・自己ベスト・ランクの溜め・タイトル文の最小化。
    v3.11：Perfect は光の柱／コンボ数をプレイフィールド右側に大きく表示（右上の小さい表示は削除）。
    v3.10：ゲートの脚をなくして浮いたパネルに／レーンを画面下端まで／判定バースト・レーンビーム・粒子の光の演出。
    v3.9：疑似3Dのゲート表示＋レベル連動の多層BGM。
@@ -162,7 +163,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.12</div>
+ <div class="ver">NUMBEAT v3.13</div>
  <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
  <div class="best" id="tBest"></div>
  <button class="btn main" id="bStart">スタート</button>
@@ -275,7 +276,6 @@ const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;}
 const N=n=>{const r=Math.round(n*1000)/1000;return (r<0?M:'')+String(Math.abs(r));};
 // 候補：s=表示、k=重複判定キー、w=どんな間違いか、v=数値（数値の候補のみ）
 const num=(v,w)=>({s:N(v),k:'n:'+Math.round(v*1e6),w,v});
-const xnum=(v,w)=>({s:'x='+N(v),k:'n:'+Math.round(v*1e6),w,v});
 const frac=(p,q,w)=>{ if(q===0) return null; if(q<0){p=-p;q=-q;} const g=gcd(p,q)||1; p/=g;q/=g;
   return {s:q===1?N(p):(p<0?M:'')+Math.abs(p)+'/'+q, k:'n:'+Math.round(p/q*1e6), w, v:p/q}; };
 const str=(s,w,k)=>({s,k:k||('s:'+s),w});
@@ -285,7 +285,6 @@ const nz=(lo,hi)=>{let x;do{x=rnd(lo,hi);}while(x===0);return x;};   // 0以外�
 function poly(b,c){ // x² + bx + c の表示
   let s='x²'; if(b===1)s+='+x'; else if(b===-1)s+=M+'x'; else if(b!==0)s+=sg(b)+'x';
   if(c!==0)s+=sg(c); return s; }
-const deg=(v,w)=>({s:N(v)+'°',k:'n:'+Math.round(v*1e6),w,v});   // 角度の候補（v3.4）
 /* --- 各レベルの生成器：{q:問題文, a:正解候補, pool:誤答候補（ありがちな間違い）, neg:負の誤答も可} --- */
 function lv1(){ // 1桁の足し算
   const a=rnd(1,9),b=rnd(1,9),v=a+b;
@@ -317,18 +316,12 @@ function lv6(){ // 小数の足し算・引き算（小数第1位まで）
   const a=nd(31,98),b=nd(11,a-11),v=a-b, borrow=(a%10)<(b%10);
   return {q:`${ds(a)}${M}${ds(b)} は？`,a:dec(v),pool:[borrow?dec(v+10,'繰り下がり忘れ'):dec(v-10,'±1（一の位）'),dec(v+1,'±0.1'),dec(v-1,'±0.1'),num(v,'小数点の付け忘れ'),dec(a+b,'たし算と取り違え')]};
 }
-function lv7(){ // 絶対値（v3.4）：|a| または |a−b|（a, b は1桁）
+function genAbs(){ // 絶対値（v3.4）：|a| または |a−b|（a, b は1桁）
   if(Math.random()<0.5){ const a=Math.random()<0.7?-rnd(1,12):rnd(1,12), v=Math.abs(a);
     return {q:`|${N(a)}| は？`,a:num(v),pool:[num(-v,'符号ミス（絶対値を外さなかった）'),num(v+1,'±1'),num(v-1,'±1'),num(v+2,'±2'),num(v-2,'±2')]};}
   let a,b; do{a=rnd(1,9);b=rnd(1,9);}while(a===b||(Math.random()<0.7&&a>b));
   const v=Math.abs(a-b);
   return {q:`|${a}${M}${b}| は？`,a:num(v),pool:[num(a-b,'符号ミス（絶対値を外さなかった）'),num(a+b,'ひき算でなくたし算にした'),num(v+1,'±1'),num(v-1,'±1'),num(v+2,'±2'),num(v-2,'±2')]};
-}
-function lv8(){ // 三角形の内角（v3.4）：2つの角 A°, B°（10°〜150°、5°刻み、A+B は 30°〜170°）→ 残り 180−A−B
-  let A,B; do{A=rnd(2,30)*5;B=rnd(2,30)*5;}while(A+B<30||A+B>170);
-  const v=180-A-B;
-  const pool=[deg(A+B,'180から引き忘れ'),deg(180-A,'片方だけ引いた'),deg(180-B,'片方だけ引いた'),deg(v+10,'±10'),deg(v-10,'±10'),deg(v+20,'±20'),deg(v-20,'±20')];
-  return {q:`三角形の2つの角が\n${A}° と ${B}°、残りは？`,a:deg(v),pool:pool.filter(o=>o.v>0)};
 }
 function lv9(){ // 約分（約分しきった形が正解。途中までの約分は「約分忘れ」の誤答）
   for(;;){ const q=rnd(3,9),p=rnd(1,q-1); if(gcd(p,q)!==1) continue;
@@ -363,7 +356,7 @@ function lv11(){ // 単位換算
 }
 const rt=(a,b)=>(a===1?'':a)+'√'+b;      // a√b の表示
 const SQ_SIMP=[[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[2,3],[3,3],[4,3],[5,3],[2,5],[3,5],[4,5],[2,6],[3,6],[2,7],[3,7]];
-function lv12(){ // ルート：平方数の√、√の簡約（√8＝2√2 など）
+function genRoot(){ // ルート：平方数の√、√の簡約（√8＝2√2 など）
   if(Math.random()<0.4){const n=rnd(2,15),s=n*n;
     return {q:`√${s} は？`,a:num(n),pool:[num(s/2,'2で割った'),num(s,'√を外しただけ'),num(2*n,'2倍した'),num(n+1,'±1'),num(n-1,'±1')]};}
   const [a,b]=pick(SQ_SIMP), n=a*a*b, pool=[str(rt(a*a,b),'外に出すとき2乗のまま')];
@@ -375,7 +368,7 @@ function lv12(){ // ルート：平方数の√、√の簡約（√8＝2√2 �
   return {q:`√${n} を簡単にすると？`,a:str(rt(a,b)),pool};
 }
 const POW=[[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,2],[12,2],[2,3],[3,3],[4,3],[5,3],[6,3],[10,3],[2,4],[3,4],[2,5],[2,6]];
-function lv13(){ // 累乗
+function genPow(){ // 累乗
   const [a,n]=pick(POW), v=Math.pow(a,n);
   return {q:`${a}${SUP[n]} は？`,a:num(v),pool:[num(a*n,'指数をかけた'),num(Math.pow(n,a),'底と指数の取り違え'),num(Math.pow(a,n+1),'指数が1つずれ'),num(Math.pow(a,n-1),'指数が1つずれ'),num(v+1,'±1'),num(v-1,'±1')]};
 }
@@ -386,7 +379,7 @@ function lv14(){ // 1次関数の傾き・切片
     return {q:`y=${rhs} の傾きは？`,a:num(a),neg:true,pool:[num(b,'切片と取り違え'),num(-a,'符号ミス'),num(a+1,'±1'),num(a-1,'±1')]};
   return {q:`y=${rhs} の切片は？`,a:num(b),neg:true,pool:[num(a,'傾きと取り違え'),num(-b,'符号ミス'),frac(-b,a,'x軸との交点と混同'),num(b+1,'±1'),num(b-1,'±1')]};
 }
-function lv15(){ // 式への代入（ax+b 型、x²+bx 型）
+function genSubst(){ // 式への代入（ax+b 型、x²+bx 型）
   if(Math.random()<0.6){const a=rnd(2,6),b=pick([-9,-7,-5,-4,-3,-2,-1,1,2,3,4,5,7,9]),x=pick([-4,-3,-2,-1,2,3,4,5]),v=a*x+b;
     const pool=[num(-a*x+b,'xの符号ミス'),num(a*x-b,'定数の符号ミス'),num(a+x+b,'かけ算をたし算にした'),num(v+1,'±1'),num(v-1,'±1')];
     if(x>0) pool.unshift(num(a*10+x+b,`${a}xを「${a}${x}」と並べた`));
@@ -394,34 +387,14 @@ function lv15(){ // 式への代入（ax+b 型、x²+bx 型）
   const x=pick([-4,-3,-2,-1]),b=rnd(2,6),v=x*x+b*x;
   return {q:`x=${N(x)} のとき ${poly(b,0)} は？`,a:num(v),pool:[num(-x*x+b*x,'x²を負にした（符号ミス）'),num(x*x-b*x,'符号ミス'),num(2*x+b*x,'x²を2xとした'),num(v+1,'±1'),num(v-1,'±1')]};
 }
-function lv16(){ // 1次方程式（解は整数）
-  if(Math.random()<0.6){ // ax+b=c
-    const a=rnd(2,9),x=nz(-9,9),b=nz(-15,15),c=a*x+b;
-    const pool=[xnum(c-b,'係数で割り忘れ'),xnum(-x,'符号ミス'),xnum(x+1,'±1'),xnum(x-1,'±1')];
-    if((c+b)%a===0) pool.unshift(xnum((c+b)/a,'移項の符号ミス'));
-    if(c%a===0) pool.push(xnum(c/a-b,'定数項を割らずに移項'));
-    return {q:`${a}x${sg(b)}=${N(c)} の解は？`,a:xnum(x),neg:true,pool};
-  }
-  let a,x; do{a=nz(-9,9);x=nz(-12,12);}while(Math.abs(a)<2||Math.abs(x)<2);
-  const b=a*x;
-  return {q:`${N(a)}x=${N(b)} の解は？`,a:xnum(x),neg:true,pool:[xnum(b-a,'ひき算と取り違え'),xnum(b+a,'たし算と取り違え'),xnum(-x,'符号ミス'),xnum(x+1,'±1'),xnum(x-1,'±1')]};
-}
 const FACT=[1,1,2,6,24,120,720,5040];
-function lv17(){ // 階乗と場合の数（v3.4）：n!／n人の並べ方／コインの表裏・サイコロ2個の出方（1手で出る数のみ）
+function genFact(){ // 階乗と場合の数（v3.4）：n!／n人の並べ方／コインの表裏・サイコロ2個の出方（1手で出る数のみ）
   const r=Math.random();
   if(r<0.65){ const n=r<0.35?rnd(3,6):rnd(3,5), v=FACT[n];
     return {q:r<0.35?`${n}! は？`:`${n}人の並べ方は\n何通り？`,a:num(v),pool:[num(n*(n-1),'最後まで掛けなかった'),num(n*n,'n²と混同'),num(FACT[n-1],'1つ少なく掛けた'),num(n*(n+1)/2,'たし算にした'),num(FACT[n+1],'1つ多く掛けた'),num(v+1,'±1'),num(v-1,'±1')]};}
   if(r<0.9){ const n=rnd(2,5), v=Math.pow(2,n);
     return {q:`コイン${n}枚の表裏は\n何通り？`,a:num(v),pool:[num(2*n,'2をかけた（累乗でなく）'),num(n*n,'n²と混同'),num(v/2,'1枚少なく数えた'),num(v*2,'1枚多く数えた'),num(n+1,'表の枚数で数えた'),num(v+1,'±1'),num(v-1,'±1')]};}
   return {q:'サイコロ2個の出目は\n何通り？',a:num(36),pool:[num(12,'たし算にした'),num(6,'1個分だけ'),num(30,'同じ目を除いた'),num(11,'目の和の種類と混同'),num(72,'2倍と混同')]};
-}
-function lv18(){ // 円周角（v3.4）：中心角→円周角、円周角→中心角、直径の円周角
-  const r=Math.random();
-  if(r<0.5){ const t=rnd(20,120)*2, v=t/2;
-    return {q:`中心角 ${t}° の円周角は？`,a:deg(v),pool:[deg(t,'中心角のまま'),deg(2*t,'2倍と取り違え'),deg(v+10,'±10'),deg(v-10,'±10'),deg(180-v,'補角と混同')].filter(o=>o.v<360)};}
-  if(r<0.9){ const f=rnd(20,120), v=2*f;
-    return {q:`円周角 ${f}° の中心角は？`,a:deg(v),pool:[deg(f,'円周角のまま'),deg(f/2,'半分と取り違え'),deg(v+10,'±10'),deg(v-10,'±10'),deg(180-f,'補角と混同')].filter(o=>Number.isInteger(o.v))};}   // 小数の角度は誤答にしない
-  return {q:'直径の円周角は？',a:deg(90),pool:[deg(180,'中心角（180°）と混同'),deg(45,'半分にした'),deg(60,'正三角形と混同'),deg(80,'±10'),deg(100,'±10')]};
 }
 const TRIG_V={'1/2':0.5,'√2/2':Math.SQRT1_2,'√3/2':Math.sqrt(3)/2,'√3/3':Math.sqrt(3)/3,'1':1,'√3':Math.sqrt(3),'2':2,'√2':Math.SQRT2,'2√3/3':2/Math.sqrt(3)};
 const TRIG={sin:{30:'1/2',45:'√2/2',60:'√3/2'},cos:{30:'√3/2',45:'√2/2',60:'1/2'},tan:{30:'√3/3',45:'1',60:'√3'}};
@@ -440,7 +413,37 @@ function lv20(){ // log（底 2, 3, 5, 10）
   const b=pick([2,2,3,5,10]),n=rnd(1,LOGN[b]),x=Math.pow(b,n);
   return {q:`log${SUB[b]}${x} は？`,a:num(n),pool:[num(x/b,'割り算と混同'),num(b,'底を答えた'),num(x-b,'引き算と混同'),num(x,'真数をそのまま'),num(n+1,'±1'),num(n-1,'±1')]};
 }
-const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,lv7,lv8,lv9,lv10,lv11,lv12,lv13,lv14,lv15,lv16,lv17,lv18,lv19,lv20];
+/* --- v3.13：新規トピック --- */
+function genGcd(){ // 最大公約数：6〜36 の2数（最大公約数は2以上）
+  let a,b,g; do{ a=rnd(6,36); b=rnd(6,36); g=gcd(a,b); }while(a===b||g<2||(Math.max(a,b)%Math.min(a,b)===0&&Math.random()<0.75));   // 一方が他方の約数になる組はたまに
+  const l=a*b/g, pool=[num(l,'最小公倍数と混同')];
+  for(let d=2;d<g;d++) if(g%d===0) pool.push(num(d,'公約数だが最大でない'));
+  for(const x of [a,b]) for(let d=2;d<x;d++) if(x%d===0&&d>g&&(a%d!==0||b%d!==0)&&d<=g+6) pool.push(num(d,'片方の数だけの約数'));
+  pool.push(num(g+1,'±1'),num(g-1,'±1'),num(g+2,'±2'),num(g-2,'±2'));
+  return {q:`${a}と${b}の\n最大公約数は？`,a:num(g),pool:pool.filter(o=>o.v>=1)};
+}
+const isPrime=n=>{ if(n<2) return false; for(let d=2;d*d<=n;d++) if(n%d===0) return false; return true; };
+const PRIMES=[11,13,17,19,23,29,31,37,41,43,47,53,59];
+const ODD_COMP=[15,21,25,27,33,35,39,45,49,51,55,57];   // 素数と間違えやすい奇数の合成数
+function genPrime(){ // 素数の判定：3つの数から1つを選ぶ（正解はちょうど1つ）
+  if(Math.random()<0.75){ const p=pick(PRIMES), cs=shuffle(ODD_COMP.slice()).slice(0,4).map(n=>num(n,'素数と間違えやすい奇数の合成数'));
+    if(Math.random()<0.15) cs.unshift(num(1,'1は素数ではない'));
+    return {q:'素数はどれ？',a:num(p),pool:cs,key:'prime:'};}
+  const c=pick(ODD_COMP), ps=shuffle(PRIMES.slice()).slice(0,4).map(n=>num(n,'素数（合成数ではない）'));
+  return {q:'素数ではないのは\nどれ？',a:num(c),pool:ps,key:'nonprime:'};
+}
+function genVertex(){ // 2次関数の頂点：y=a(x−p)²+q（平方完成形）
+  const p=nz(-5,5), q=nz(-6,6), a=Math.random()<0.3?pick([2,3]):1;
+  const ex=`y=${a===1?'':a}(x${p>0?M+p:'+'+(-p)})²${sg(q)}`, r=Math.random();
+  const pt=(x,y,w)=>str(`(${N(x)}, ${N(y)})`,w,'p:'+x+','+y);
+  if(r<0.4) return {q:`${ex}\n頂点のx座標は？`,a:num(p),neg:true,pool:[num(-p,'符号を反転した'),num(q,'y座標と取り違え'),...(a>1?[num(a*p,'係数をかけた')]:[]),num(p+1,'±1'),num(p-1,'±1')]};
+  if(r<0.7) return {q:`${ex}\n頂点のy座標は？`,a:num(q),neg:true,pool:[num(-q,'符号を反転した'),num(p,'x座標と取り違え'),num(-p,'x座標（符号も反転）と取り違え'),...(a>1?[num(a*q,'係数をかけた')]:[]),num(q+1,'±1'),num(q-1,'±1')]};
+  return {q:`${ex}\n頂点はどれ？`,a:pt(p,q),pool:[pt(-p,q,'x座標の符号を反転した'),pt(q,p,'x座標とy座標の取り違え'),pt(-p,-q,'符号を両方反転した'),pt(p,-q,'y座標の符号を反転した')]};
+}
+// v3.13：レベル構成（反射で答えが出るものを低く。並びはなるべく学校の進度順）
+//  1 足し算／2 引き算／3 掛け算／4 割り算／5 2桁の加減／6 小数の加減／7 最大公約数／8 素数の判定／9 約分／10 %引き／
+//  11 単位換算／12 絶対値／13 式への代入／14 1次関数の傾き・切片／15 ルート／16 累乗／17 2次関数の頂点／18 階乗と場合の数／19 三角比／20 log
+const GEN=[null,lv1,lv2,lv3,lv4,lv5,lv6,genGcd,genPrime,lv9,lv10,lv11,genAbs,genSubst,lv14,genRoot,genPow,genVertex,genFact,lv19,lv20];
 
 /* ===== 数式の表示：文字列 → TeX → KaTeX の変換層（ここ1か所だけ。生成関数は表示文字列のまま） ===== */
 // 文字列を「数式セグメント」と地の文（日本語など）に分け、数式セグメントだけを KaTeX でインライン表示する。
@@ -518,9 +521,9 @@ function genQuestion(bar,level){
     if(wr.length<2) continue;
     const cs=shuffle([g.a,wr[0],wr[1]]);
     if(new Set(cs.map(c=>c.s)).size!==3||new Set(cs.map(c=>c.k)).size!==3) continue;
-    const q={bar,level,text:g.q,cands:cs.map(c=>c.s),correct:cs.indexOf(g.a),why:wr.map(o=>o.w),
+    const q={bar,level,text:g.q,key:g.key?g.key+cs.map(c=>c.s).sort().join(','):g.q,cands:cs.map(c=>c.s),correct:cs.indexOf(g.a),why:wr.map(o=>o.w),
       target:targetOf(bar),judged:false,res:null,tapLane:-1,delta:0,pts:0};
-    if(asked&&asked.has(q.text)){ dup=q; continue; }   // 出題済み → 作り直し
+    if(asked&&asked.has(q.key)){ dup=q; continue; }   // 出題済み → 作り直し
     qMath(q); return q;   // 数式の表示（KaTeX）は生成時に1回だけ作る
   }
   if(dup){ qMath(dup); dup.dupFallback=true; if(G) G.dupFallbacks.push({bar,level,text:dup.text}); return dup; } // 上限到達：重複を許して出す
@@ -529,7 +532,7 @@ function genQuestion(bar,level){
 // 小節の頭で「出題された」とみなして登録（予告だけで差し替えられた問題は登録しない）
 function markPresented(bar){
   const q=Q[bar]; if(!q||q.presented) return;
-  q.presented=true; G.asked.add(q.text); if(q.level>G.maxAsked) G.maxAsked=q.level;
+  q.presented=true; G.asked.add(q.key); if(q.level>G.maxAsked) G.maxAsked=q.level;
   if(q.level!==G.level) G.lvMismatch++;   // 予告（出題）レベルと実際のレベルの食い違い（検品用。0のはず）
 }
 // 次の問題のレベル予測：今の問題が未判定なら「正解した場合」のレベル
