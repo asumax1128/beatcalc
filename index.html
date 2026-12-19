@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.18</title>
+<title>NUMBEAT v3.19</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
+/* v3.19：ランク上限の変更（誤答・Miss が1つでもあれば最大 S。SSS・SS にはしない）。両モード共通。 */
 /* v3.18：HPピンチ警告（HP25以下で画面端が赤く脈打つ）・ゲームオーバー時の「ベストまで あと○点」・小学生の励ましの一言・小学生の拍表示を大きく。 */
 /* v3.17：しょうがくせいモード（1桁の四則・判定窓1.5倍・ダメージ −6・スコア＝判定点×10）とモード別の自己ベスト／ランキング。 */
 /* v3.16：体力ゲージ（HP 100。正解で回復・誤答／Miss／おしいで −12）。0 でゲームオーバー（40問目で0なら通常クリア）。正解率・Perfect率の分母は出題数。 */
@@ -230,7 +231,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.18</div>
+ <div class="ver">NUMBEAT v3.19</div>
  <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
  <div class="best" id="tBest"></div>
  <div class="modeSel" id="tMode" role="group" aria-label="モード"><button data-m="normal" aria-pressed="true">ふつうモード</button><button data-m="elem" aria-pressed="false">しょうがくせいモード</button></div>
@@ -960,11 +961,11 @@ function rankPoints(score,correct,perfect,n=RANK_Q,smax=SCORE_MAX){   // v3.17�
   const p=(score/smax*100)*0.5+(correct/n*100)*0.3+(perfect/n*100)*0.2;
   return Math.round(p*1e9)/1e9;   // 浮動小数の誤差でしきい値（60.0 など）を割らないよう丸める
 }
-// 上限ルール：誤答＋Miss が1以上なら SSS にせず SS。純粋関数
+// 上限ルール（v3.19）：誤答＋Miss が1以上なら最大 S（SSS・SS にはしない）。純粋関数
 function rankOf(score,correct,perfect,wrong,miss,n=RANK_Q,smax=SCORE_MAX){
   const pt=rankPoints(score,correct,perfect,n,smax); let r='G';
   for(const [k,t] of RANKS) if(pt>=t){ r=k; break; }
-  if(r==='SSS'&&(wrong+miss)>=1) r='SS';
+  if((r==='SSS'||r==='SS')&&(wrong+miss)>=1) r='S';
   return r;
 }
 const scoreMaxOf=m=>m==='elem'?SCORE_MAX_ELEM:SCORE_MAX;
