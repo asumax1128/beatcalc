@@ -9,7 +9,7 @@
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
-/* v3.16：体力ゲージ（HP 100。正解で回復・誤答／Miss／おしいで −10）。0 でゲームオーバー（40問目で0なら通常クリア）。正解率・Perfect率の分母は出題数。 */
+/* v3.16：体力ゲージ（HP 100。正解で回復・誤答／Miss／おしいで −12）。0 でゲームオーバー（40問目で0なら通常クリア）。正解率・Perfect率の分母は出題数。 */
 /* v3.15：オンラインランキング（リザルトで登録・タイトル／リザルトから TOP50 表示）。判定・得点・ランク計算は不変。 */
 /* v3.14：誤答・Miss（「おしい」含む）時のレベルダウンを −3 → −1 に変更（下限 Lv1）。 */
 /* v3.13：レベル構成の差し替え（Lv7 最大公約数／Lv8 素数の判定／Lv17 2次関数の頂点を新設、三角形の内角・1次方程式・円周角を廃止、並び替え）。
@@ -332,7 +332,7 @@ const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const M='−';
-const HP_MAX=100, HP_DMG=10, HP_GAIN={PERFECT:2,EXCELLENT:1.5,GREAT:1,GOOD:0.5,OK:0,FAIR:0}, OVER_MS=1600;   // v3.16：体力ゲージ
+const HP_MAX=100, HP_DMG=12, HP_GAIN={PERFECT:2,EXCELLENT:1.5,GREAT:1,GOOD:0.5,OK:0,FAIR:0}, OVER_MS=1600;   // v3.16：体力ゲージ
 const LV_MAX=20, LV_STEP=2, LV_DROP=1;   // 正解でコンボが2の倍数に達するたびに+1（上限20）。誤答・Missで1下げる（v3.14：3→1）（下限1）
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;};
 // 表示用の数（負号は全角マイナス、浮動小数の誤差を丸める）
@@ -801,7 +801,7 @@ function checkMisses(st){
   for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;levelDown(q);G.lastJudge={q,t:performance.now()};hpApply(q);if(G.over) return;reconcileNext(q); } }
 }
 /* ===== v3.16：体力ゲージ ===== */
-// 正解は判定に応じて回復（OK・FAIR は ±0）、誤答・Miss・おしいは −10。上限100・下限0。フィーバーとは無関係
+// 正解は判定に応じて回復（OK・FAIR は ±0）、誤答・Miss・おしいは −12。上限100・下限0。フィーバーとは無関係
 function hpApply(q){
   const d=(q.res in HP_GAIN)?HP_GAIN[q.res]:-HP_DMG;
   const before=G.hp; G.hp=Math.max(0,Math.min(HP_MAX,G.hp+d)); q.hp=G.hp;
