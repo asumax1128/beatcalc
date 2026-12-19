@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.16</title>
+<title>NUMBEAT v3.17</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
+/* v3.17：しょうがくせいモード（1桁の四則・判定窓1.5倍・ダメージ −6・スコア＝判定点×10）とモード別の自己ベスト／ランキング。 */
 /* v3.16：体力ゲージ（HP 100。正解で回復・誤答／Miss／おしいで −12）。0 でゲームオーバー（40問目で0なら通常クリア）。正解率・Perfect率の分母は出題数。 */
 /* v3.15：オンラインランキング（リザルトで登録・タイトル／リザルトから TOP50 表示）。判定・得点・ランク計算は不変。 */
 /* v3.14：誤答・Miss（「おしい」含む）時のレベルダウンを −3 → −1 に変更（下限 Lv1）。 */
@@ -137,6 +138,14 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 }
 #result.over #rHead{color:#ff5a6e;font-size:20px;font-weight:900;letter-spacing:.18em;text-shadow:0 0 14px rgba(255,90,110,.65)}   /* v3.16 */
 #result.over #rSub{color:#ffb3bd}
+/* v3.17：モード選択（タイトル）とランキングのモード切り替え */
+.modeSel{display:flex;width:min(320px,86vw);margin:0 0 14px;border:1px solid rgba(184,140,255,.45);border-radius:14px;overflow:hidden;background:rgba(24,19,44,.6)}
+.modeSel button{flex:1;appearance:none;border:0;background:transparent;color:var(--dim);font:inherit;font-weight:800;font-size:14px;padding:10px 0;cursor:pointer;touch-action:manipulation}
+.modeSel button+button{border-left:1px solid rgba(184,140,255,.3)}
+.modeSel button.on{color:#071021;background:linear-gradient(135deg,#9ff6ff,#45e0ff)}
+.modeSel button[data-m="elem"].on,.modeSel button[data-rm="elem"].on{background:linear-gradient(135deg,#d6ffb0,#5dffa8)}
+#rkTabs{width:auto;margin:8px 14px 2px}
+#rkTabs button{padding:8px 0;font-size:13px}
 #rkOv{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(6,4,16,.78);padding:16px 12px calc(16px + env(safe-area-inset-bottom,0px))}
 #rkOv.on{display:flex}
 #rkPanel{display:flex;flex-direction:column;width:min(420px,100%);max-height:100%;background:linear-gradient(180deg,#1b1433,#120d24);border:1px solid rgba(184,140,255,.45);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 30px rgba(255,79,163,.15);overflow:hidden}
@@ -213,9 +222,10 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.16</div>
+ <div class="ver">NUMBEAT v3.17</div>
  <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
  <div class="best" id="tBest"></div>
+ <div class="modeSel" id="tMode" role="group" aria-label="モード"><button data-m="normal" aria-pressed="true">ふつうモード</button><button data-m="elem" aria-pressed="false">しょうがくせいモード</button></div>
  <button class="btn main" id="bStart">スタート</button>
  <div class="brow"><button class="btn sub" id="bRankT">ランキング</button><button class="btn sub" id="bSet">音ズレ補正</button></div>
  <div class="foot" id="offInfo">補正 0 ms</div>
@@ -250,7 +260,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
  <div class="rhead"><div class="rank" id="rRank"><span>-</span></div><i class="nr" id="nrRank" style="margin-top:-2px">NEW RECORD!</i>
   <div class="rbig">
    <div class="rv"><div class="rl">SCORE<i class="nr" id="nrScore">NEW RECORD!</i></div><div class="score" id="rScore">0</div></div>
-   <div class="rv"><div class="rl">到達レベル<i class="nr" id="nrLv">NEW RECORD!</i></div><div class="score lv" id="rLv">Lv.1</div></div>
+   <div class="rv"><div class="rl"><span id="rLvL">到達レベル</span><i class="nr" id="nrLv">NEW RECORD!</i></div><div class="score lv" id="rLv">Lv.1</div></div>
   </div></div>
  <div class="note" id="rSub"></div>
  <div id="rBadges"></div>
@@ -281,6 +291,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 <div id="rkOv" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
  <div id="rkPanel">
   <div id="rkHead"><h2 id="rkTitle">ランキング TOP50</h2><span id="rkTotal"></span></div>
+  <div class="modeSel" id="rkTabs" role="group" aria-label="ランキングのモード"><button data-rm="normal">ふつう</button><button data-rm="elem">しょうがくせい</button></div>
   <div id="rkList"><div id="rkMsg">読み込み中…</div></div>
   <div id="rkFoot"><button class="btn sub" id="bRkReload">再読み込み</button><button class="btn sub" id="bRkClose">閉じる</button></div>
  </div>
@@ -295,7 +306,11 @@ const BARS=44, INTRO=2, NA=16, NB=16, NF=8, OUTRO=2;        // v3.5：2+16+16+8+
 const JUDGES=[['PERFECT',0.025,100],['EXCELLENT',0.050,80],['GREAT',0.090,60],['GOOD',0.130,40],['OK',0.180,25],['FAIR',0.230,10]];
 const JNAMES=JUDGES.map(j=>j[0]);
 const WIN_P=JUDGES[0][1], WIN_D=JUDGES[JUDGES.length-1][1];   // PERFECT の窓／正解になる最大の窓（FAIR）
-function judgeOf(ad){ for(const [n,w,pt] of JUDGES) if(ad<=w+1e-9) return {res:n,pt}; return null; }   // 1e-9：浮動小数の誤差で境界ちょうどを外側にしない
+// v3.17：小学生モードは判定窓を1.5倍・受付幅 ±600ms（判定点は同じ）。プレイ中の窓は newGame 時にモードで決まる
+const JUDGES_ELEM=JUDGES.map(([n,w,pt])=>[n,Math.round(w*1.5*10000)/10000,pt]), ACCEPT_ELEM=0.600;
+let J_ACT=JUDGES, WP_ACT=JUDGES[0][1], WD_ACT=JUDGES[JUDGES.length-1][1], ACC_ACT=0.400;
+function applyJudgeMode(m){ const e=m==='elem'; J_ACT=e?JUDGES_ELEM:JUDGES; WP_ACT=J_ACT[0][1]; WD_ACT=J_ACT[J_ACT.length-1][1]; ACC_ACT=e?ACCEPT_ELEM:ACCEPT; }
+function judgeOf(ad){ for(const [n,w,pt] of J_ACT) if(ad<=w+1e-9) return {res:n,pt}; return null; }   // 1e-9：浮動小数の誤差で境界ちょうどを外側にしない
 const ACCEPT=0.400;                                         // この範囲のタップは「その問への回答」とみなす（窓外はMiss）
 const FEVER_COMBO=16, FEVER_BARS=8, FEVER_MUL=2;
 const LOOKAHEAD=0.12, TICK_MS=25;
@@ -308,6 +323,8 @@ let t0=0, nextStep=0, schedTimer=null;
 let offsetMs=0;
 let Q=[];                  // Q[bar] = 問題
 let G=null;                // ゲーム統計
+const MODE_KEY='numbeat_mode';   // v3.17：'normal'｜'elem'（しょうがくせいモード）
+let gameMode=(()=>{ try{ return localStorage.getItem(MODE_KEY)==='elem'?'elem':'normal'; }catch(e){ return 'normal'; } })();
 let fx=[];                 // 表示用エフェクト
 let laneFlash=[0,0,0];
 let testMode=false;
@@ -332,6 +349,7 @@ const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const M='−';
+const HP_DMG_ELEM=6;   // v3.17：小学生モードのダメージ
 const HP_MAX=100, HP_DMG=12, HP_GAIN={PERFECT:2,EXCELLENT:1.5,GREAT:1,GOOD:0.5,OK:0,FAIR:0}, OVER_MS=1600;   // v3.16：体力ゲージ
 const LV_MAX=20, LV_STEP=2, LV_DROP=1;   // 正解でコンボが2の倍数に達するたびに+1（上限20）。誤答・Missで1下げる（v3.14：3→1）（下限1）
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;};
@@ -576,6 +594,39 @@ function pickWrongs(g){
     const alt=rest.find(o=>o.v!==undefined&&(o.v-g.a.v)*(out[0].v-g.a.v)>0); if(alt) out[1]=alt; }
   return out;
 }
+/* ===== v3.17：しょうがくせいモードの出題（1桁の四則・レベル制なし） ===== */
+const ELEM_MUL=10, ELEM_OPS=['add','sub','mul','div'], ELEM_SYM={add:'＋',sub:'−',mul:'×',div:'÷'};
+// 誤答候補：±1・±2・±10・数字の入れ替え・演算の取り違え など。0以上の整数で正解と違うもの
+function elemCore(op){
+  let a,b,v; const conf=[];
+  if(op==='add'){ a=rnd(1,9); b=rnd(1,9); v=a+b; conf.push(a*b,Math.abs(a-b)); }
+  else if(op==='sub'){ a=rnd(1,9); b=rnd(1,a); v=a-b; conf.push(a+b); }
+  else if(op==='mul'){ a=rnd(2,9); b=rnd(2,9); v=a*b; conf.push(a+b,a*(b+1),a*(b-1),(a+1)*b); }
+  else { b=rnd(2,9); v=rnd(2,9); a=b*v; conf.push(b,a-b,a+b); }   // 割られる数＝割る数×商（必ず割り切れる）。取り違え：割る数そのもの・引き算・足し算
+  if(v>=10){ const sw=+String(v).split('').reverse().join(''); conf.push(sw); }   // 桁の入れ替え（例 56→65）
+  return {a,b,v,conf,near:[v+1,v-1,v+2,v-2,v+10,v-10]};
+}
+function genElemQ(bar){
+  const asked=G&&G.asked, p1=Q[bar-1], p2=Q[bar-2];
+  const ban=(p1&&p2&&p1.op&&p1.op===p2.op)?p1.op:null;   // 同じ演算は最大2問まで（3連続禁止）
+  let last=null;
+  for(let t=0;t<GEN_TRIES;t++){
+    const op=pick(ELEM_OPS.filter(o=>o!==ban)), c=elemCore(op), ok=x=>Number.isInteger(x)&&x>=0&&x!==c.v;
+    const st=shuffle([...new Set(c.conf.filter(ok))]), nr=shuffle([...new Set(c.near.filter(ok))]);
+    const w1=(st.length&&Math.random()<0.65)?st.shift():nr.shift();   // 1つ目は構造的な間違いを優先
+    const rest=shuffle([...st,...nr].filter(x=>x!==w1)); const w2=rest[0];
+    if(w1===undefined||w2===undefined) continue;
+    const cs=shuffle([c.v,w1,w2]).map(String), text=`${c.a} ${ELEM_SYM[op]} ${c.b} ＝ ？`;
+    const q={bar,level:1,op,a:c.a,b:c.b,ans:c.v,text,key:text,cands:cs,correct:cs.indexOf(String(c.v)),why:[],
+      target:targetOf(bar),judged:false,res:null,tapLane:-1,delta:0,pts:0,mx:{t:false,c:false,f:false}};   // KaTeX は使わない（canvas の横書き）
+    last=q; if(asked&&asked.has(q.key)) continue;
+    return q;
+  }
+  last.dupFallback=true; return last;
+}
+// 全問PERFECTの合計（フィーバーの規則どおりに数える）：ランクのスコア率の分母
+const SCORE_MAX_ELEM=(()=>{ let s=0,fs=-1,fe=-1; for(let i=0;i<40;i++){ const bar=INTRO+i, mul=(bar>=fs&&bar<fe)?FEVER_MUL:1; s+=ELEM_MUL*100*mul;
+  if((i+1)%FEVER_COMBO===0&&!(bar+1>=fs&&bar+1<fe)){ fs=bar+1; fe=bar+1+FEVER_BARS; } } return s; })();
 const GEN_TRIES=60;   // 作り直しの上限（v2.2：出題済みの問題文と同じなら作り直す）
 function genQuestion(bar,level){
   const asked=G&&G.asked; let dup=null;
@@ -603,13 +654,14 @@ function levelIfCorrect(){ const c=G.combo+1; return (c%LV_STEP===0)?Math.min(LV
 function ensureQuestion(bar){
   if(bar<0||bar>=BARS||!isQuestionBar(bar)) return null;
   if(G&&G.over) return Q[bar]||null;   // v3.16：ゲームオーバー後は新しく出題しない
-  if(!Q[bar]){ const prev=Q[bar-1]; Q[bar]=genQuestion(bar,(prev&&!prev.judged)?levelIfCorrect():G.level); }
+  if(!Q[bar]){ if(G&&G.mode==='elem'){ Q[bar]=genElemQ(bar); return Q[bar]; }
+    const prev=Q[bar-1]; Q[bar]=genQuestion(bar,(prev&&!prev.judged)?levelIfCorrect():G.level); }
   return Q[bar];
 }
 // 判定後：予告済みの次の問題のレベルが確定レベルと違えば作り直す（＝間違えてレベルが下がったとき）
 function reconcileNext(q){
   const n=Q[q.bar+1];
-  if(n&&!n.judged&&n.level!==G.level){ Q[q.bar+1]=genQuestion(q.bar+1,G.level); Q[q.bar+1].replaced=true; }
+  if(G.mode!=='elem'&&n&&!n.judged&&n.level!==G.level){ Q[q.bar+1]=genQuestion(q.bar+1,G.level); Q[q.bar+1].replaced=true; }
 }
 
 /* ===== オーディオ ===== */
@@ -682,6 +734,7 @@ function layerTargets(lv,fever){ return fever?{groove:1,pad:1,arp:1,lead:1,shake
   :{groove:lv>=5?1:0,pad:lv>=5?1:0,arp:lv>=10?1:0,lead:lv>=15?1:0,shaker:lv>=15?1:0}; }
 const layerVal=(l,t)=>t<=l.ta?l.from:t>=l.tb?l.to:l.from+(l.to-l.from)*(t-l.ta)/(l.tb-l.ta);
 function musicState(bar){ if(musicOverride) return musicOverride(bar);
+  if(G&&G.mode==='elem') return {lv:Math.min(LV_MAX,1+Math.floor(Math.max(0,bar-INTRO)/2)), fever:!!(bar>=G.feverStart&&bar<G.feverEnd)};   // v3.17：レベル制がないので、曲の盛り上がりは進み具合で（全問正解のときの通常モードと同じ流れ）
   return {lv:G?G.level:1, fever:!!(G&&bar>=G.feverStart&&bar<G.feverEnd)}; }
 function musicReset(t){ if(!LG) return; const tg=layerTargets(1,false);
   for(const k of LAYERS){ const l=LG[k], g=l.node.gain; g.cancelScheduledValues(0); g.setValueAtTime(tg[k],t); Object.assign(l,{from:tg[k],to:tg[k],ta:t,tb:t,last:tg[k]}); } }
@@ -765,7 +818,8 @@ function songNow(){return songAt(performance.now());}
 
 /* ===== 判定 ===== */
 function newGame(){
-  G={score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
+  applyJudgeMode(gameMode);
+  G={mode:gameMode,score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
      J:Object.fromEntries(JNAMES.map(n=>[n,0])),close:0,level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0,
      hp:HP_MAX,hpShow:HP_MAX,hpHitT:-1e9,over:false,overQ:0,nAsked:0};   // v3.16：hp＝体力、hpShow＝表示用（減少分を遅れて減らす）
   Q=[];fx=[];PT=[];comboSeen=0;comboLost=null;
@@ -775,17 +829,17 @@ function judgeAt(lane,st){
   const bar=Math.floor((st+BAR/2)/BAR);
   let q=null,best=1e9;
   for(let b=bar-1;b<=bar+1;b++){const c=Q[b]; if(!c||c.judged) continue; const d=Math.abs(st-c.target); if(d<best){best=d;q=c;}}
-  if(!q||best>ACCEPT) return null;
+  if(!q||best>ACC_ACT) return null;
   const delta=st-q.target, ad=Math.abs(delta);
   q.judged=true;q.tapLane=lane;q.delta=delta;q.jst=st;
-  if(ad>WIN_P){ if(delta<0) G.early++; else G.late++; }
+  if(ad>WP_ACT){ if(delta<0) G.early++; else G.late++; }
   const fever=q.bar>=G.feverStart&&q.bar<G.feverEnd, mul=fever?FEVER_MUL:1;
   if(lane!==q.correct){ q.res='WRONG'; q.pts=0; G.W++; G.combo=0; levelDown(q); }
   else if(judgeOf(ad)){
     const {res:r,pt}=judgeOf(ad);
-    q.base=q.level*pt; q.res=r; q.pts=q.base*mul; G.base+=q.base;
+    q.base=(G.mode==='elem'?ELEM_MUL:q.level)*pt; q.res=r; q.pts=q.base*mul; G.base+=q.base;   // v3.17：小学生は判定点×10（レベル倍率なし）
     G.J[r]++; if(r==='PERFECT') G.P++; G.correct++; G.combo++;
-    if(G.combo%LV_STEP===0&&G.level<LV_MAX) setLevel(G.level+1,q);
+    if(G.mode!=='elem'&&G.combo%LV_STEP===0&&G.level<LV_MAX) setLevel(G.level+1,q);
     if(G.combo>G.maxCombo) G.maxCombo=G.combo;
     if(G.combo%FEVER_COMBO===0 && !(q.bar+1>=G.feverStart&&q.bar+1<G.feverEnd)){ G.feverStart=q.bar+1; G.feverEnd=q.bar+1+FEVER_BARS; fx.push({k:'fever',t:performance.now()}); }
   }else{ q.res='MISS'; q.pts=0; q.close=true; G.M++; G.close++; G.combo=0; levelDown(q); }   // v3.12：正しいレーンだが FAIR の窓の外＝「おしい」（集計は従来どおり Miss）
@@ -798,12 +852,12 @@ function judgeAt(lane,st){
 }
 function checkMisses(st){
   if(G.over) return;
-  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;levelDown(q);G.lastJudge={q,t:performance.now()};hpApply(q);if(G.over) return;reconcileNext(q); } }
+  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACC_ACT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;levelDown(q);G.lastJudge={q,t:performance.now()};hpApply(q);if(G.over) return;reconcileNext(q); } }
 }
 /* ===== v3.16：体力ゲージ ===== */
 // 正解は判定に応じて回復（OK・FAIR は ±0）、誤答・Miss・おしいは −12。上限100・下限0。フィーバーとは無関係
 function hpApply(q){
-  const d=(q.res in HP_GAIN)?HP_GAIN[q.res]:-HP_DMG;
+  const d=(q.res in HP_GAIN)?HP_GAIN[q.res]:-(G.mode==='elem'?HP_DMG_ELEM:HP_DMG);
   const before=G.hp; G.hp=Math.max(0,Math.min(HP_MAX,G.hp+d)); q.hp=G.hp;
   if(G.hp>before) G.hpShow=G.hp; else if(G.hp<before) G.hpHitT=performance.now();
   if(G.hp<=0&&before>0){ const qn=q.bar-INTRO+1; if(qn<NA+NB+NF) gameOver(qn); }   // 40問目の判定で0になった場合は通常クリア
@@ -811,9 +865,11 @@ function hpApply(q){
 let overTimer=0;
 function gameOver(qn){
   G.over=true; G.overQ=qn;
+  for(const q of Q) if(q&&q.bar-INTRO+1>qn) q.presented=false;   // v3.17：受付幅が小節をまたぐ小学生モードでは次の問題が先に出ている→出題数に数えない
   if(mode!=='play') return;   // 検品用シミュレーション（画面なし）では状態だけ立てる
   mode='over'; clearInterval(schedTimer); G.overAt=performance.now();
-  try{ const c=document.createElement('canvas'); c.width=cv.width; c.height=cv.height; c.getContext('2d').drawImage(cv,0,0); G.overSnap=c; }catch(e){ G.overSnap=null; }   // 最後の画面を残して暗くする
+  const curQ=Math.floor(songNow()/BAR)-INTRO+1;   // v3.17：画面がすでに次の問題を出していれば（受付幅が小節をまたぐ小学生モード）、最後の画面は使わず暗い背景に
+  if(curQ>qn) G.overSnap=null; else try{ const c=document.createElement('canvas'); c.width=cv.width; c.height=cv.height; c.getContext('2d').drawImage(cv,0,0); G.overSnap=c; }catch(e){ G.overSnap=null; }   // 最後の画面を残して暗くする
   if(ctx&&musicBus){ const t=ctx.currentTime; musicBus.gain.cancelScheduledValues(t); musicBus.gain.setValueAtTime(musicBus.gain.value,t); musicBus.gain.linearRampToValueAtTime(0,t+0.08); }   // 曲を止める（先読み済みの音も消す）
   overJingle();
   clearTimeout(overTimer); overTimer=setTimeout(()=>{ if(mode==='over') finishGame(); },OVER_MS);
@@ -822,7 +878,7 @@ function gameOver(qn){
 function overJingle(){ if(!ctx) return; const t=ctx.currentTime+0.05;
   [[0,71],[.16,67],[.32,64],[.48,59]].forEach(([dt,m],i)=>{ tone(t+dt,m,i<3?0.15:0.7,0.11,'square',2400,comp); tone(t+dt,m-12,i<3?0.15:0.7,0.05,'triangle',1800,comp); });
   tone(t+0.48,47,0.9,0.16,'sawtooth',500,comp); }
-function levelDown(q){ setLevel(Math.max(1,G.level-LV_DROP),q); }   // 誤答・Miss：1レベル下げる（下限 Lv1）
+function levelDown(q){ if(G.mode==='elem') return; setLevel(Math.max(1,G.level-LV_DROP),q); }   // 誤答・Miss：1レベル下げる（下限 Lv1）
 function setLevel(lv,q){
   if(lv===G.level) return;
   const up=lv>G.level; G.lvFx={t:performance.now(),up,lv}; G.level=lv; if(up) stinger(); if(lv>G.maxLevel) G.maxLevel=lv;
@@ -850,48 +906,54 @@ function finishGame(){
   const total=NA+NB+NF;
   G.nAsked=Math.max(1,Q.filter(q=>q&&q.presented).length);   // v3.16：実際に出題された問題数（正解率・Perfect率の分母）
   $('rScore').textContent=G.score.toLocaleString();
-  $('rHead').textContent=G.over?'GAME OVER':'RESULT'; $('result').classList.toggle('over',!!G.over);
-  $('rSub').textContent=G.over?`${G.overQ}/${total}問で体力がなくなりました`:`${total}問　1問＝Lv×判定点（P100・EX80・GR60・GD40・OK25・F10）`;
+  const el=G.mode==='elem';   // v3.17：小学生モードはひらがな寄せのラベル
+  $('rHead').textContent=G.over?(el?'おわり':'GAME OVER'):(el?'けっか':'RESULT'); $('result').classList.toggle('over',!!G.over);
+  $('rSub').textContent=G.over?(el?`${G.overQ}/${total}もんで おわりました`:`${G.overQ}/${total}問で体力がなくなりました`)
+    :(el?`${total}もん　とくてん＝はんてい×10（P100・EX80・GR60・GD40・OK25・F10）`:`${total}問　1問＝Lv×判定点（P100・EX80・GR60・GD40・OK25・F10）`);
+  $('rLvL').textContent=el?'すすんだ もんだい':'到達レベル'; $('bRetry').textContent=el?'もう1かい':'もう1回';
   $('rBase').textContent=G.base.toLocaleString(); $('rFev').textContent=(G.score-G.base).toLocaleString();
-  $('rLv').textContent='Lv.'+G.maxAsked;   // v2.2：実際に出題された最高レベル
+  $('rLv').textContent=G.mode==='elem'?`${G.nAsked}/${total}`:'Lv.'+G.maxAsked;   // v2.2：実際に出題された最高レベル
   $('rAcc').textContent=Math.round(G.correct/G.nAsked*100)+'%';
   $('rMax').textContent=G.maxCombo;
   for(const n of JNAMES) $('rJ_'+n).textContent=G.J[n]; $('rM').textContent=G.M; $('rW').textContent=G.W;
   $('rEL').textContent=`${G.early}／${G.late}`;
-  G.newRec=saveBest(G.score,G.maxAsked,rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked));   // v3.12：自己ベスト（項目ごとに更新）
+  G.newRec=saveBest(G.score,G.mode==='elem'?G.nAsked:G.maxAsked,rankG(),G.mode);   // v3.12：自己ベスト（項目ごとに更新）
   ['Score','Lv','Rank'].forEach(k=>$('nr'+k).classList.toggle('on',false));
   if(typeof regReset==='function') regReset();   // v3.15：登録欄はプレイごとにリセット（名前は前回の登録名）
   show('result');
   resultFx();
 }
 /* ===== v3.12：自己ベスト（localStorage。保存できない環境でもゲームは止めない） ===== */
-const BEST_KEY='numbeat_best_v1';
-function loadBest(){ try{ const o=JSON.parse(localStorage.getItem(BEST_KEY)||'null'); if(o&&typeof o.score==='number') return o; }catch(e){} return null; }
+const BEST_KEY='numbeat_best_v1', BEST_KEY_ELEM='numbeat_best_elem_v1';   // v3.17：自己ベストはモード別
+const bestKey=m=>m==='elem'?BEST_KEY_ELEM:BEST_KEY;
+function loadBest(m=gameMode){ try{ const o=JSON.parse(localStorage.getItem(bestKey(m))||'null'); if(o&&typeof o.score==='number') return o; }catch(e){} return null; }
 const rankIdx=r=>{ const i=RANKS.findIndex(x=>x[0]===r); return i<0?99:i; };   // 小さいほど上位
-function saveBest(score,lv,rank){ const b=loadBest(), nr={score:!b||score>b.score, lv:!b||lv>b.lv, rank:!b||rankIdx(rank)<rankIdx(b.rank)};
+function saveBest(score,lv,rank,m=gameMode){ const b=loadBest(m), nr={score:!b||score>b.score, lv:!b||lv>b.lv, rank:!b||rankIdx(rank)<rankIdx(b.rank)};
   const o={score:nr.score?score:b.score, lv:nr.lv?lv:b.lv, rank:nr.rank?rank:b.rank};
-  try{ localStorage.setItem(BEST_KEY,JSON.stringify(o)); }catch(e){}
+  try{ localStorage.setItem(bestKey(m),JSON.stringify(o)); }catch(e){}
   showBest(); return nr; }
 function showBest(){ const e=document.getElementById('tBest'), b=loadBest(); if(!e) return;
-  e.innerHTML=b?`自己ベスト <b>${b.score.toLocaleString()}</b>点 ・ Lv.${b.lv}到達 ・ ランク${b.rank}`:''; }
+  e.innerHTML=b?(gameMode==='elem'?`じこベスト <b>${b.score.toLocaleString()}</b>点 ・ ${b.lv}/40もん ・ ランク${b.rank}`:`自己ベスト <b>${b.score.toLocaleString()}</b>点 ・ Lv.${b.lv}到達 ・ ランク${b.rank}`):''; }
 showBest();
 /* ===== v3.5：ランクとリザルト演出 ===== */
 // v3.6：ランクは複合評価ポイント（0〜100）で決める。得点の付け方は変えない
 const SCORE_MAX=65200, RANK_Q=40;
 const RANKS=[['SSS',90],['SS',80],['S',70],['A',60],['B',50],['C',40],['D',30],['E',20],['F',10],['G',-Infinity]];
 // 評価ポイント＝スコア率×0.5＋正解率×0.3＋Perfect率×0.2（correct＝Perfect＋Great＋Good の数）。純粋関数
-function rankPoints(score,correct,perfect,n=RANK_Q){   // v3.16：n＝出題数（ゲームオーバー時は到達した問題数）。スコア率の分母は 65,200 のまま
+function rankPoints(score,correct,perfect,n=RANK_Q,smax=SCORE_MAX){   // v3.17：smax＝スコア率の分母（小学生は SCORE_MAX_ELEM）   // v3.16：n＝出題数（ゲームオーバー時は到達した問題数）。スコア率の分母は 65,200 のまま
   n=Math.max(1,n||RANK_Q);
-  const p=(score/SCORE_MAX*100)*0.5+(correct/n*100)*0.3+(perfect/n*100)*0.2;
+  const p=(score/smax*100)*0.5+(correct/n*100)*0.3+(perfect/n*100)*0.2;
   return Math.round(p*1e9)/1e9;   // 浮動小数の誤差でしきい値（60.0 など）を割らないよう丸める
 }
 // 上限ルール：誤答＋Miss が1以上なら SSS にせず SS。純粋関数
-function rankOf(score,correct,perfect,wrong,miss,n=RANK_Q){
-  const pt=rankPoints(score,correct,perfect,n); let r='G';
+function rankOf(score,correct,perfect,wrong,miss,n=RANK_Q,smax=SCORE_MAX){
+  const pt=rankPoints(score,correct,perfect,n,smax); let r='G';
   for(const [k,t] of RANKS) if(pt>=t){ r=k; break; }
   if(r==='SSS'&&(wrong+miss)>=1) r='SS';
   return r;
 }
+const scoreMaxOf=m=>m==='elem'?SCORE_MAX_ELEM:SCORE_MAX;
+function rankG(){ return rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked||RANK_Q,scoreMaxOf(G.mode)); }   // 今回のプレイのランク
 function badgesOf(g){ const total=NA+NB+NF; if(g.P===total) return ['ALL PERFECT']; if(g.W===0&&g.M===0&&g.correct===total) return ['FULL COMBO']; return []; }
 const COUNT_MS=900;           // スコアのカウントアップ時間
 let RES=null;                 // 演出の状態（検品用にも公開）
@@ -906,7 +968,7 @@ function resultFit(){ // ボタンまで画面内に収まるよう、必要な�
 function resultFx(){
   resultStop();
   const sec=document.getElementById('result'), rk=document.getElementById('rRank'), sc=document.getElementById('rScore'), bd=document.getElementById('rBadges');
-  const rank=rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked||RANK_Q), badges=badgesOf(G), hi=!G.over&&['SSS','SS','S'].includes(rank);
+  const rank=rankG(), badges=badgesOf(G), hi=!G.over&&['SSS','SS','S'].includes(rank);
   RES={rank,badges,score:G.score,start:performance.now(),raf:0,fxRaf:0,revealed:false,done:false,scale:1};
   rk.className='rank rk-'+rank; rk.firstChild.textContent=rank;
   bd.innerHTML=badges.map(b=>`<span class="badge ${b==='ALL PERFECT'?'ap':'fc'}">${b}</span>`).join('');
@@ -1008,7 +1070,7 @@ const COL={P:'#ffd24a',E:'#ff8fd8',G:'#45e0ff',D:'#5dffa8',O:'#c3b2ff',F:'#a7b0c
 const JTXT={PERFECT:['PERFECT',COL.P],EXCELLENT:['EXCELLENT',COL.E],GREAT:['GREAT',COL.G],GOOD:['GOOD',COL.D],OK:['OK',COL.O],FAIR:['FAIR',COL.F],MISS:['MISS',COL.M],WRONG:['×  ちがう',COL.M],CLOSE:['おしい！',COL.C]};
 
 // v3.8：シンセウェーブの配色（レーン：ピンク／紫／オレンジ）
-const PK='#ff4fa3', PU='#b88cff', OR='#ffb35c', LANE_RGB=['255,79,163','184,140,255','255,179,92'], LANE_HEX=[PK,PU,OR];
+const PK='#ff4fa3', PU='#b88cff', OR='#ffb35c', CY='#45e0ff', LANE_RGB=['255,79,163','184,140,255','255,179,92'], LANE_HEX=[PK,PU,OR];
 // 夕焼けグラデーション（横方向）：ピンク→オレンジ→紫
 function sunsetGrad(x0,x1,a=1){ const g=g2.createLinearGradient(x0,0,x1,0); g.addColorStop(0,`rgba(255,79,163,${a})`); g.addColorStop(0.5,`rgba(255,179,92,${a})`); g.addColorStop(1,`rgba(184,140,255,${a})`); return g; }
 // v3.9：斜め見下ろしの疑似3D。τ＝判定時刻までの残り拍数。地面上の奥行きは時間に線形（等速で接近）、画面へは透視投影
@@ -1211,8 +1273,8 @@ function drawOver(now){
   g2.fillStyle=`rgba(6,4,16,${(0.62*k).toFixed(3)})`; g2.fillRect(0,0,W,H);
   const u=Math.min(1,(now-G.overAt)/260), sc=1.35-0.35*(1-Math.pow(1-u,3));
   g2.save(); g2.globalAlpha=u; g2.translate(W/2,H*0.42); g2.scale(sc,sc); g2.textAlign='center'; g2.textBaseline='middle';
-  g2.font=`900 ${Math.round(Math.min(56,W*0.13))}px -apple-system,sans-serif`; g2.shadowColor='#ff5a6e'; g2.shadowBlur=24; g2.fillStyle='#ff5a6e'; g2.fillText('GAME OVER',0,0);
-  g2.shadowBlur=0; g2.font='800 18px -apple-system,sans-serif'; g2.fillStyle='#ffd0d6'; g2.fillText(`${G.overQ} / ${NA+NB+NF}問`,0,Math.min(56,W*0.13)*0.5+26);
+  g2.font=`900 ${Math.round(Math.min(56,W*0.13))}px -apple-system,sans-serif`; g2.shadowColor='#ff5a6e'; g2.shadowBlur=24; g2.fillStyle='#ff5a6e'; g2.fillText(G.mode==='elem'?'おわり':'GAME OVER',0,0);
+  g2.shadowBlur=0; g2.font='800 18px -apple-system,sans-serif'; g2.fillStyle='#ffd0d6'; g2.fillText(`${G.overQ} / ${NA+NB+NF}${G.mode==='elem'?'もん':'問'}`,0,Math.min(56,W*0.13)*0.5+26);
   g2.restore(); g2.globalAlpha=1;
 }
 function draw(){
@@ -1255,9 +1317,9 @@ function draw(){
     let alpha=Math.min(1,(P3.TMAX-tau)/0.6);
     const past=st-q.target, untapped=!q.judged||q.noTap; let reveal=false, tauD=tau;
     if(!untapped){ const f0=Math.max(0.03,(q.jst===undefined?q.target:q.jst)-q.target); if(past>f0) alpha*=Math.max(0,1-(past-f0)/0.22); }   // v3.10：判定ラインを過ぎたらすぐ消す（判定が遅いときは判定した時点から）
-    else if(past>WIN_D){ reveal=true; tauD=-WIN_D/BEAT; alpha*=Math.max(0,1-(past-WIN_D)/0.5); }   // v3.12：叩かずに過ぎた→正解ゲートを緑に光らせて「あれが正解」と見せる
+    else if(past>WD_ACT){ reveal=true; tauD=-WD_ACT/BEAT; alpha*=Math.max(0,1-(past-WD_ACT)/0.5); }   // v3.12：叩かずに過ぎた→正解ゲートを緑に光らせて「あれが正解」と見せる
     if(alpha<=0) continue;
-    tauD=Math.max(tauD,-WIN_D/BEAT);   // 遅いタップ（おしい）でも、FAIR の窓の位置より手前へは進めない（巨大化させない）
+    tauD=Math.max(tauD,-WD_ACT/BEAT);   // 遅いタップ（おしい）でも、FAIR の窓の位置より手前へは進めない（巨大化させない）
     sets.push({b,q,tau:tauD,alpha,reveal}); }
   if(sets.length>2) sets.splice(sets.findIndex(o=>o.b===bar+1),1);   // 通り抜け中の組があるうちは、奥の組はまだ出さない
   for(const o of sets){ const {b,q,tau}=o; if(q._g0===undefined) q._g0=now;
@@ -1281,7 +1343,7 @@ function draw(){
     g2.shadowColor=c; g2.shadowBlur=good?22:14; g2.fillText(tx,0,0);
     if(q.res==='PERFECT'){ g2.shadowBlur=0; g2.globalAlpha*=0.55*(1-u*0.6); g2.fillStyle='#fff'; g2.fillText(tx,0,-1); }
     g2.restore(); g2.globalAlpha=1-a*a; g2.shadowBlur=0;
-    let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&q.res!=='WRONG'&&Math.abs(q.delta)>WIN_P) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
+    let sub=q.pts?`+${q.pts}`:''; if(!q.noTap&&q.res!=='PERFECT'&&q.res!=='WRONG'&&Math.abs(q.delta)>WP_ACT) sub+=(sub?'  ':'')+(q.delta<0?'はやい':'おそい');
     if(q.noTap) sub='タップなし';
     if(sub){g2.font='700 15px -apple-system,sans-serif';g2.fillStyle='rgba(255,255,255,.85)';g2.fillText(sub,W/2,y+28);}
     g2.globalAlpha=1;}}
@@ -1297,9 +1359,13 @@ function draw(){
   // 中央上段：問番号 or フィーバー
   g2.textAlign='center'; g2.textBaseline='alphabetic';
   if(fever){ g2.fillStyle=OR; g2.font='900 12px -apple-system,sans-serif'; g2.fillText(`FEVER ×2  あと${G.feverEnd-bar}`,cx,20); }
-  else if(isQuestionBar(bar)){ g2.fillStyle='#8b96b8'; g2.font='700 12px -apple-system,sans-serif'; g2.fillText(`Q ${bar-INTRO+1}/40`,cx,20); }
+  else if(isQuestionBar(bar)&&G.mode!=='elem'){ g2.fillStyle='#8b96b8'; g2.font='700 12px -apple-system,sans-serif'; g2.fillText(`Q ${bar-INTRO+1}/40`,cx,20); }
   // 中央下段：レベル（常時表示）。上がった瞬間＝拡大＋金色、落ちた瞬間＝赤＋揺れ
-  { const lf=G.lvFx, age=lf?(now-lf.t)/700:9, a=Math.max(0,1-age);
+  if(G.mode==='elem'){ // v3.17：レベルの代わりに進み具合（12/40）
+    const n=Math.max(0,Math.min(40,isQuestionBar(bar)?bar-INTRO+1:bar>=INTRO+40?40:0));
+    g2.save(); g2.translate(cx,37); rr(-40,-12,80,24,12); g2.fillStyle='rgba(255,255,255,.07)'; g2.fill(); g2.lineWidth=1.6; g2.strokeStyle=CY; g2.stroke();
+    g2.fillStyle=CY; g2.font='900 15px -apple-system,sans-serif'; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText(`${n}/40`,0,1); g2.restore();
+  }else{ const lf=G.lvFx, age=lf?(now-lf.t)/700:9, a=Math.max(0,1-age);
     const lvCol=lvColor(G.level);
     const sc=1+(lf&&lf.up?0.35*a:0), sh=(lf&&!lf.up&&a>0)?Math.sin(age*60)*6*a:0;
     g2.save(); g2.translate(cx+sh,37); g2.scale(sc,sc);
@@ -1387,12 +1453,13 @@ const normName=v=>Array.from(String(v||'').replace(/\s+/g,' ').trim()).slice(0,N
 function loadName(){ try{ return localStorage.getItem(NAME_KEY)||''; }catch(e){ return ''; } }
 function saveName(n){ try{ localStorage.setItem(NAME_KEY,n); }catch(e){} }
 // fetch＋タイムアウト。POST は text/plain（プリフライトなし）。GAS のリダイレクトは fetch が追う
-async function rkFetch(body){
+async function rkFetch(body,m){
   const ac=typeof AbortController!=='undefined'?new AbortController():null, tm=ac?setTimeout(()=>ac.abort(),RK_TIMEOUT):0;
   try{
     const opt={method:body?'POST':'GET',redirect:'follow',cache:'no-store',signal:ac?ac.signal:undefined};
     if(body){ opt.headers={'Content-Type':'text/plain;charset=utf-8'}; opt.body=JSON.stringify(body); }
-    const r=await fetch(RANK_URL,opt); if(!r.ok) throw new Error('http '+r.status);
+    const url=body?RANK_URL:RANK_URL+(RANK_URL.includes('?')?'&':'?')+'mode='+(m==='elem'?'elem':'normal');   // v3.17：一覧はモード別（?mode=normal｜elem）
+    const r=await fetch(url,opt); if(!r.ok) throw new Error('http '+r.status);
     const o=await r.json(); if(!o||typeof o!=='object') throw new Error('bad json');
     return o;
   }finally{ clearTimeout(tm); }
@@ -1409,7 +1476,7 @@ async function regSend(){
   if(!n){ regMsg('ニックネームを入れてください','ng'); return; }
   if(REG.sent.has(n)) return;
   $('rName').value=n; $('rName').blur();
-  const play=REG.play, rec={name:n,score:G.score,level:G.maxAsked,rank:rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked||RANK_Q)};
+  const play=REG.play, rec={name:n,score:G.score,level:G.mode==='elem'?G.nAsked:G.maxAsked,rank:rankG(),mode:G.mode==='elem'?'elem':'normal'};   // v3.17：mode を明示。小学生の level は到達問題数
   REG.busy=true; regUI(); regMsg('送信中…');
   let o=null, err=null;
   try{ o=await rkFetch(rec); }catch(e){ err=e; }
@@ -1430,7 +1497,7 @@ $('rName').addEventListener('input',regUI);
 $('rName').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){ e.preventDefault(); regSend(); } });
 $('rReg').addEventListener('pointerdown',e=>e.stopPropagation());   // 入力欄に触れてもカウントアップのスキップは起こさない
 // --- 一覧（オーバーレイ） ---
-const RK={data:null,seq:0};
+const RK={data:null,seq:0,mode:'normal'};
 const rkOpen=()=>$('rkOv').classList.contains('on');
 function rkRender(d){ const list=$('rkList'), me=loadName(); list.textContent='';
   const rows=Array.isArray(d.ranking)?d.ranking:[];
@@ -1440,18 +1507,25 @@ function rkRender(d){ const list=$('rkList'), me=loadName(); list.textContent=''
   for(const x of rows.slice(0,50)){ const r=document.createElement('div'), p=+x.pos||0;
     r.className='rkRow'+(p>=1&&p<=3?' t'+p:'')+(me&&x.name===me?' me':''); if(me&&x.name===me&&!meRow) meRow=r;
     const c=(cls,t)=>{ const e=document.createElement('span'); e.className=cls; e.textContent=t; r.appendChild(e); };
-    c('rp',p+'位'); c('rn',String(x.name)); c('rs',(+x.score||0).toLocaleString()); c('rl2','Lv.'+(+x.level||0));
+    c('rp',p+'位'); c('rn',String(x.name)); c('rs',(+x.score||0).toLocaleString()); c('rl2',RK.mode==='elem'?(+x.level||0)+'/40':'Lv.'+(+x.level||0));
     const rs=document.createElement('span'), ri=document.createElement('span'); rs.className='rr rk-'+String(x.rank).replace(/[^A-Z]/g,'');
     ri.textContent=String(x.rank); rs.appendChild(ri); r.appendChild(rs); list.appendChild(r); }   // ランクの色はリザルトと同じ .rk-X span
   if(meRow) meRow.scrollIntoView({block:'center'}); }
 function rkErr(t){ const list=$('rkList'); list.textContent=''; const m=document.createElement('div'); m.id='rkMsg'; m.className=t?'ng':''; m.textContent=t||'読み込み中…'; list.appendChild(m); }
-async function rkLoad(){ const seq=++RK.seq; rkErr(''); $('rkTotal').textContent='';
-  try{ const o=await rkFetch(null); if(seq!==RK.seq) return; if(!o.ok||!Array.isArray(o.ranking)) throw new Error('ng');
+function rkTabs(){ document.querySelectorAll('#rkTabs button').forEach(b=>{ const on=b.dataset.rm===RK.mode; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); }
+async function rkLoad(){ const seq=++RK.seq; rkErr(''); $('rkTotal').textContent=''; rkTabs();
+  try{ const o=await rkFetch(null,RK.mode); if(seq!==RK.seq) return; if(!o.ok||!Array.isArray(o.ranking)) throw new Error('ng');
     RK.data={ranking:o.ranking,total:o.total}; rkRender(RK.data); }
   catch(e){ if(seq===RK.seq) rkErr(RK_NET_MSG); } }
-function rkShow(){ $('rkOv').classList.add('on'); rkLoad(); $('bRkClose').focus({preventScroll:true}); }
+function rkShow(m){ RK.mode=(typeof m==='string'?m:gameMode)==='elem'?'elem':'normal'; $('rkOv').classList.add('on'); rkLoad(); $('bRkClose').focus({preventScroll:true}); }
 function rkClose(){ RK.seq++; $('rkOv').classList.remove('on'); }
-$('bRankT').onclick=rkShow; $('bRankR').onclick=rkShow;
+$('bRankT').onclick=()=>rkShow(gameMode); $('bRankR').onclick=()=>rkShow(G&&G.mode||gameMode);
+document.querySelectorAll('#rkTabs button').forEach(b=>b.onclick=()=>{ if(RK.mode===b.dataset.rm) return; RK.mode=b.dataset.rm; rkLoad(); });
+// v3.17：タイトルのモード選択（localStorage に記憶）
+function setGameMode(m){ gameMode=m==='elem'?'elem':'normal'; try{ localStorage.setItem(MODE_KEY,gameMode); }catch(e){}
+  document.querySelectorAll('#tMode button').forEach(b=>{ const on=b.dataset.m===gameMode; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); showBest(); }
+document.querySelectorAll('#tMode button').forEach(b=>b.onclick=()=>setGameMode(b.dataset.m));
+setGameMode(gameMode);
 $('bRkClose').onclick=rkClose; $('bRkReload').onclick=rkLoad;
 $('rkOv').addEventListener('pointerdown',e=>{ if(e.target.id==='rkOv') rkClose(); });   // パネルの外をタップしても閉じる
 
@@ -1487,6 +1561,8 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
   judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},get PT(){return PT;},burst,initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   JUDGES,JNAMES,judgeOf,loadBest,saveBest,BEST_KEY,
+  get gameMode(){return gameMode;},setGameMode,genElemQ,elemCore,SCORE_MAX_ELEM,ELEM_MUL,HP_DMG_ELEM,JUDGES_ELEM,ACCEPT_ELEM,BEST_KEY_ELEM,MODE_KEY,
+  get judgeWindows(){return {judges:J_ACT.map(j=>[...j]),accept:ACC_ACT,mode:G?G.mode:gameMode};},scoreMaxOf,rankG,
   get hp(){return G?G.hp:HP_MAX;},get over(){return !!(G&&G.over);},get overQ(){return G?G.overQ:0;},HP_MAX,HP_DMG,HP_GAIN,OVER_MS,hpApply,get musicGain(){return musicBus?musicBus.gain.value:null;},get nextStep(){return nextStep;},
   get RANK_URL(){return RANK_URL;},set RANK_URL(u){RANK_URL=u;},NAME_KEY,regSend,rkShow,rkClose,rkLoad,get REG(){return REG;},get RK(){return RK;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_D,WIN_FAIR:WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,FEVER_COMBO,FEVER_BARS,FEVER_MUL,JUDGES}};
