@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.17</title>
+<title>NUMBEAT v3.18</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
+/* v3.18：HPピンチ警告（HP25以下で画面端が赤く脈打つ）・ゲームオーバー時の「ベストまで あと○点」・小学生の励ましの一言・小学生の拍表示を大きく。 */
 /* v3.17：しょうがくせいモード（1桁の四則・判定窓1.5倍・ダメージ −6・スコア＝判定点×10）とモード別の自己ベスト／ランキング。 */
 /* v3.16：体力ゲージ（HP 100。正解で回復・誤答／Miss／おしいで −12）。0 でゲームオーバー（40問目で0なら通常クリア）。正解率・Perfect率の分母は出題数。 */
 /* v3.15：オンラインランキング（リザルトで登録・タイトル／リザルトから TOP50 表示）。判定・得点・ランク計算は不変。 */
@@ -146,6 +147,11 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 .modeSel button[data-m="elem"].on,.modeSel button[data-rm="elem"].on{background:linear-gradient(135deg,#d6ffb0,#5dffa8)}
 #rkTabs{width:auto;margin:8px 14px 2px}
 #rkTabs button{padding:8px 0;font-size:13px}
+/* v3.18：リザルトの追加行 */
+#rNote{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:2px}
+#rNote:empty{display:none}
+#rBestGap{font-size:14px;font-weight:800;color:#ffd24a;letter-spacing:.04em}
+#rCheer{font-size:15px;font-weight:900;color:#9ff6ff;letter-spacing:.04em;text-shadow:0 0 10px rgba(69,224,255,.45)}
 #rkOv{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(6,4,16,.78);padding:16px 12px calc(16px + env(safe-area-inset-bottom,0px))}
 #rkOv.on{display:flex}
 #rkPanel{display:flex;flex-direction:column;width:min(420px,100%);max-height:100%;background:linear-gradient(180deg,#1b1433,#120d24);border:1px solid rgba(184,140,255,.45);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 30px rgba(255,79,163,.15);overflow:hidden}
@@ -168,6 +174,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 #rkFoot{display:flex;gap:10px;padding:10px 14px 14px;border-top:1px solid var(--line)}
 #rkFoot .btn{flex:1;margin:0;width:auto}
 /* v3.3：数式を含む問題文と候補は DOM（HTML＋KaTeX）で canvas の上に重ねる */
+#pinch{position:fixed;inset:0;pointer-events:none;z-index:1;display:none;box-shadow:inset 0 0 9vmin 1vmin rgba(255,40,70,.85);will-change:opacity}   /* v3.18：HPピンチ警告 */
 #ov{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;overflow:hidden}
 /* v3.10：光の演出専用の canvas（ゲートの上に重ねる。入力は素通し） */
 #fxc{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
@@ -191,6 +198,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="pinch"></div>
 <div id="ov"><div id="qbox" class="mx"></div></div>
 <canvas id="fxc"></canvas>
 <div id="safe"></div>
@@ -222,7 +230,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.17</div>
+ <div class="ver">NUMBEAT v3.18</div>
  <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
  <div class="best" id="tBest"></div>
  <div class="modeSel" id="tMode" role="group" aria-label="モード"><button data-m="normal" aria-pressed="true">ふつうモード</button><button data-m="elem" aria-pressed="false">しょうがくせいモード</button></div>
@@ -263,6 +271,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
    <div class="rv"><div class="rl"><span id="rLvL">到達レベル</span><i class="nr" id="nrLv">NEW RECORD!</i></div><div class="score lv" id="rLv">Lv.1</div></div>
   </div></div>
  <div class="note" id="rSub"></div>
+ <div id="rNote" aria-live="polite"></div>
  <div id="rBadges"></div>
  <div class="grid">
   <div class="cell">基本点<b id="rBase">0</b></div>
@@ -868,6 +877,7 @@ function gameOver(qn){
   for(const q of Q) if(q&&q.bar-INTRO+1>qn) q.presented=false;   // v3.17：受付幅が小節をまたぐ小学生モードでは次の問題が先に出ている→出題数に数えない
   if(mode!=='play') return;   // 検品用シミュレーション（画面なし）では状態だけ立てる
   mode='over'; clearInterval(schedTimer); G.overAt=performance.now();
+  setPinch(false,0);   // v3.18：ゲームオーバーになったら警告はすぐ消す
   const curQ=Math.floor(songNow()/BAR)-INTRO+1;   // v3.17：画面がすでに次の問題を出していれば（受付幅が小節をまたぐ小学生モード）、最後の画面は使わず暗い背景に
   if(curQ>qn) G.overSnap=null; else try{ const c=document.createElement('canvas'); c.width=cv.width; c.height=cv.height; c.getContext('2d').drawImage(cv,0,0); G.overSnap=c; }catch(e){ G.overSnap=null; }   // 最後の画面を残して暗くする
   if(ctx&&musicBus){ const t=ctx.currentTime; musicBus.gain.cancelScheduledValues(t); musicBus.gain.setValueAtTime(musicBus.gain.value,t); musicBus.gain.linearRampToValueAtTime(0,t+0.08); }   // 曲を止める（先読み済みの音も消す）
@@ -917,7 +927,12 @@ function finishGame(){
   $('rMax').textContent=G.maxCombo;
   for(const n of JNAMES) $('rJ_'+n).textContent=G.J[n]; $('rM').textContent=G.M; $('rW').textContent=G.W;
   $('rEL').textContent=`${G.early}／${G.late}`;
-  G.newRec=saveBest(G.score,G.mode==='elem'?G.nAsked:G.maxAsked,rankG(),G.mode);   // v3.12：自己ベスト（項目ごとに更新）
+  const prevBest=loadBest(G.mode);   // v3.18：更新前の自己ベスト（「ベストまで あと○点」用）
+  G.newRec=saveBest(G.score,G.mode==='elem'?G.nAsked:G.maxAsked,rankG(),G.mode);
+  { const lines=[];
+    if(G.over&&prevBest&&!G.newRec.score){ const d=Math.max(0,prevBest.score-G.score).toLocaleString(); lines.push(['rBestGap',el?`ベストまで あと ${d}てん`:`自己ベストまで あと ${d}点`]); }   // ゲームオーバー時のみ。更新時・初回は出さない
+    if(el){ const n=G.nAsked; lines.push(['rCheer',n>=40?'すごい！ さいごまで いけたね！':n>=20?`${n}もん すすんだね！ あと すこし`:`${n}もん すすんだね。つぎは もっと すすめるよ`]); }   // 小学生：励ましの一言
+    const box=$('rNote'); box.textContent=''; for(const [id,t] of lines){ const d=document.createElement('div'); d.id=id; d.textContent=t; box.appendChild(d); } }   // v3.12：自己ベスト（項目ごとに更新）
   ['Score','Lv','Rank'].forEach(k=>$('nr'+k).classList.toggle('on',false));
   if(typeof regReset==='function') regReset();   // v3.15：登録欄はプレイごとにリセット（名前は前回の登録名）
   show('result');
@@ -1277,8 +1292,11 @@ function drawOver(now){
   g2.shadowBlur=0; g2.font='800 18px -apple-system,sans-serif'; g2.fillStyle='#ffd0d6'; g2.fillText(`${G.overQ} / ${NA+NB+NF}${G.mode==='elem'?'もん':'問'}`,0,Math.min(56,W*0.13)*0.5+26);
   g2.restore(); g2.globalAlpha=1;
 }
+const PINCH=document.getElementById('pinch'); let pinchShown=false;
+function setPinch(on,a){ if(on!==pinchShown){ pinchShown=on; PINCH.style.display=on?'block':'none'; } if(on){ PINCH.style.opacity=a.toFixed(3); if(G) G._pinchA=a; } }
 function draw(){
   requestAnimationFrame(draw);
+  if(mode!=='play'&&pinchShown) setPinch(false,0);
   g2.setTransform(DPR,0,0,DPR,0,0);
   const now=performance.now();
   if(mode==='over'){ OV.classList.remove('on'); if(fxOn){ fxOn=false; fxc.style.visibility='hidden'; } drawOver(now); return; }   // v3.16：ゲームオーバーの溜め
@@ -1406,9 +1424,22 @@ function draw(){
     g2.fillText(t,cx,fieldTop+28-a*10); g2.shadowBlur=0; g2.globalAlpha=1; } }
   // 拍インジケータ（1〜3拍：考える／4拍：答える）
   const by=qTop+qH+14, gap=Math.min(48,W*0.11);
+  if(G.mode==='elem'){ // v3.18：小学生モードは大きな4つの丸。今の拍が光り、4拍目（タップの瞬間）は大きくピンクで目立たせる
+    const gp=Math.min(64,W*0.15), y=qTop+qH+20; L.beatDots='elem';
+    for(let i=0;i<4;i++){ const x=cx+(i-1.5)*gp, on=st>=0&&i===beat, tap=i===3, ans=tap&&isQuestionBar(bar), r=tap?(on?15:11):(on?11:8);
+      g2.beginPath(); g2.arc(x,y,r,0,Math.PI*2);
+      if(on){ g2.shadowColor=tap?PK:(fever?OR:CY); g2.shadowBlur=tap?22:16; g2.fillStyle=tap?(ans?PK:'rgba(255,79,163,.7)'):(fever?OR:CY); }
+      else g2.fillStyle=tap?'rgba(255,79,163,.38)':'rgba(255,255,255,.20)';
+      g2.fill(); g2.shadowBlur=0;
+      if(tap){ g2.lineWidth=2; g2.strokeStyle=on?'#fff':'rgba(255,79,163,.75)'; g2.beginPath(); g2.arc(x,y,r+3,0,Math.PI*2); g2.stroke(); } }
+  }else{ L.beatDots='normal';
   for(let i=0;i<4;i++){const x=cx+(i-1.5)*gap, on=st>=0&&i===beat, ans=i===3&&isQuestionBar(bar);
     g2.beginPath(); g2.arc(x,by,on?7:5,0,Math.PI*2);
-    g2.fillStyle=on?(ans?PK:(fever?OR:PU)):(i===3?'rgba(255,79,163,.35)':'rgba(255,255,255,.18)'); g2.fill();}
+    g2.fillStyle=on?(ans?PK:(fever?OR:PU)):(i===3?'rgba(255,79,163,.35)':'rgba(255,255,255,.18)'); g2.fill();} }
+  // v3.18：HPピンチ警告（HP25以下）。画面の四辺の内側だけを薄く赤く、2拍で1回ゆっくり明滅。
+  // 別レイヤー（#pinch：canvas の上・問題とゲートの DOM の下）なので、問題・ゲートには重ならず、ゲームオーバー画面の静止画にも残らない
+  G._pinchOn=G.hp<=25&&!G.over&&st>=0;
+  setPinch(G._pinchOn, G._pinchOn?0.30+0.55*(0.5+0.5*Math.cos(Math.PI*(st/BEAT))):0);
   // フィーバー中：画面の枠に夕焼けグラデーションのグロー
   if(fever){ const fa=0.55+0.3*pulse; g2.save(); g2.shadowColor=PK; g2.shadowBlur=18; g2.lineWidth=3; g2.strokeStyle=sunsetGrad(0,W,fa); g2.strokeRect(1.5,1.5,W-3,H-3); g2.restore(); }
 }
@@ -1561,6 +1592,8 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
   judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},get PT(){return PT;},burst,initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   JUDGES,JNAMES,judgeOf,loadBest,saveBest,BEST_KEY,
+  get beat(){ if(mode!=='play'||!ctx) return -1; const st=songNow(); if(st<0) return -1; return Math.floor((st-Math.floor(st/BAR)*BAR)/BEAT); },   // v3.18：現在の拍（0〜3）
+  get beatDots(){return L.beatDots||null;},get pinch(){return pinchShown;},get pinchAlpha(){return pinchShown?+PINCH.style.opacity:0;},
   get gameMode(){return gameMode;},setGameMode,genElemQ,elemCore,SCORE_MAX_ELEM,ELEM_MUL,HP_DMG_ELEM,JUDGES_ELEM,ACCEPT_ELEM,BEST_KEY_ELEM,MODE_KEY,
   get judgeWindows(){return {judges:J_ACT.map(j=>[...j]),accept:ACC_ACT,mode:G?G.mode:gameMode};},scoreMaxOf,rankG,
   get hp(){return G?G.hp:HP_MAX;},get over(){return !!(G&&G.over);},get overQ(){return G?G.overQ:0;},HP_MAX,HP_DMG,HP_GAIN,OVER_MS,hpApply,get musicGain(){return musicBus?musicBus.gain.value:null;},get nextStep(){return nextStep;},
