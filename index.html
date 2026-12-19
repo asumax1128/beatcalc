@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e1a">
-<title>NUMBEAT v3.15</title>
+<title>NUMBEAT v3.16</title>
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
 :root{--bg:#0a0f1b;--bg2:#141126;--ink:#eef3ff;--dim:#9a93b8;--cy:#45e0ff;--mg:#ff4fa3;--pk:#ff4fa3;--pu:#b88cff;--or:#ffb35c;--gd:#ffd24a;--ok:#5dffa8;--ng:#ff5a6e;--card:#18132c;--line:#3b2d5e}
+/* v3.16：体力ゲージ（HP 100。正解で回復・誤答／Miss／おしいで −12）。0 でゲームオーバー（40問目で0なら通常クリア）。正解率・Perfect率の分母は出題数。 */
 /* v3.15：オンラインランキング（リザルトで登録・タイトル／リザルトから TOP50 表示）。判定・得点・ランク計算は不変。 */
 /* v3.14：誤答・Miss（「おしい」含む）時のレベルダウンを −3 → −1 に変更（下限 Lv1）。 */
 /* v3.13：レベル構成の差し替え（Lv7 最大公約数／Lv8 素数の判定／Lv17 2次関数の頂点を新設、三角形の内角・1次方程式・円周角を廃止、並び替え）。
@@ -134,6 +135,8 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
  #rName{padding:7px 12px}
  #rRegMsg{margin-top:3px}
 }
+#result.over #rHead{color:#ff5a6e;font-size:20px;font-weight:900;letter-spacing:.18em;text-shadow:0 0 14px rgba(255,90,110,.65)}   /* v3.16 */
+#result.over #rSub{color:#ffb3bd}
 #rkOv{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(6,4,16,.78);padding:16px 12px calc(16px + env(safe-area-inset-bottom,0px))}
 #rkOv.on{display:flex}
 #rkPanel{display:flex;flex-direction:column;width:min(420px,100%);max-height:100%;background:linear-gradient(180deg,#1b1433,#120d24);border:1px solid rgba(184,140,255,.45);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 30px rgba(255,79,163,.15);overflow:hidden}
@@ -210,7 +213,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
   if(RM&&RM.addEventListener) RM.addEventListener('change',()=>titleVideo(document.getElementById('title').classList.contains('on')));
  })();
  </script>
- <div class="ver">NUMBEAT v3.15</div>
+ <div class="ver">NUMBEAT v3.16</div>
  <p class="how">1小節に1問。4拍目に正解をタップ！<span class="keys"><br>PC：D／F／J キー</span></p>
  <div class="best" id="tBest"></div>
  <button class="btn main" id="bStart">スタート</button>
@@ -243,7 +246,7 @@ input[type=range]{width:min(320px,86vw);accent-color:var(--pk)}
 <section id="result" class="screen">
  <canvas id="rFx"></canvas>
  <div id="rBox">
- <div class="ver" style="margin:0">RESULT</div>
+ <div class="ver" id="rHead" style="margin:0">RESULT</div>
  <div class="rhead"><div class="rank" id="rRank"><span>-</span></div><i class="nr" id="nrRank" style="margin-top:-2px">NEW RECORD!</i>
   <div class="rbig">
    <div class="rv"><div class="rl">SCORE<i class="nr" id="nrScore">NEW RECORD!</i></div><div class="score" id="rScore">0</div></div>
@@ -329,6 +332,7 @@ const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const M='−';
+const HP_MAX=100, HP_DMG=12, HP_GAIN={PERFECT:2,EXCELLENT:1.5,GREAT:1,GOOD:0.5,OK:0,FAIR:0}, OVER_MS=1600;   // v3.16：体力ゲージ
 const LV_MAX=20, LV_STEP=2, LV_DROP=1;   // 正解でコンボが2の倍数に達するたびに+1（上限20）。誤答・Missで1下げる（v3.14：3→1）（下限1）
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;};
 // 表示用の数（負号は全角マイナス、浮動小数の誤差を丸める）
@@ -590,7 +594,7 @@ function genQuestion(bar,level){
 }
 // 小節の頭で「出題された」とみなして登録（予告だけで差し替えられた問題は登録しない）
 function markPresented(bar){
-  const q=Q[bar]; if(!q||q.presented) return;
+  const q=Q[bar]; if(!q||q.presented||(G&&G.over)) return;
   q.presented=true; G.asked.add(q.key); if(q.level>G.maxAsked) G.maxAsked=q.level;
   if(q.level!==G.level) G.lvMismatch++;   // 予告（出題）レベルと実際のレベルの食い違い（検品用。0のはず）
 }
@@ -598,6 +602,7 @@ function markPresented(bar){
 function levelIfCorrect(){ const c=G.combo+1; return (c%LV_STEP===0)?Math.min(LV_MAX,G.level+1):G.level; }
 function ensureQuestion(bar){
   if(bar<0||bar>=BARS||!isQuestionBar(bar)) return null;
+  if(G&&G.over) return Q[bar]||null;   // v3.16：ゲームオーバー後は新しく出題しない
   if(!Q[bar]){ const prev=Q[bar-1]; Q[bar]=genQuestion(bar,(prev&&!prev.judged)?levelIfCorrect():G.level); }
   return Q[bar];
 }
@@ -761,10 +766,12 @@ function songNow(){return songAt(performance.now());}
 /* ===== 判定 ===== */
 function newGame(){
   G={score:0,combo:0,maxCombo:0,P:0,G:0,D:0,M:0,W:0,early:0,late:0,correct:0,feverStart:-1,feverEnd:-1,lastJudge:null,
-     J:Object.fromEntries(JNAMES.map(n=>[n,0])),close:0,level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0};
+     J:Object.fromEntries(JNAMES.map(n=>[n,0])),close:0,level:1,maxLevel:1,lvFx:null,lvHist:[],asked:new Set(),maxAsked:1,dupFallbacks:[],lvMismatch:0,base:0,
+     hp:HP_MAX,hpShow:HP_MAX,hpHitT:-1e9,over:false,overQ:0,nAsked:0};   // v3.16：hp＝体力、hpShow＝表示用（減少分を遅れて減らす）
   Q=[];fx=[];PT=[];comboSeen=0;comboLost=null;
 }
 function judgeAt(lane,st){
+  if(G.over) return null;   // v3.16：ゲームオーバー後は判定しない
   const bar=Math.floor((st+BAR/2)/BAR);
   let q=null,best=1e9;
   for(let b=bar-1;b<=bar+1;b++){const c=Q[b]; if(!c||c.judged) continue; const d=Math.abs(st-c.target); if(d<best){best=d;q=c;}}
@@ -783,14 +790,38 @@ function judgeAt(lane,st){
     if(G.combo%FEVER_COMBO===0 && !(q.bar+1>=G.feverStart&&q.bar+1<G.feverEnd)){ G.feverStart=q.bar+1; G.feverEnd=q.bar+1+FEVER_BARS; fx.push({k:'fever',t:performance.now()}); }
   }else{ q.res='MISS'; q.pts=0; q.close=true; G.M++; G.close++; G.combo=0; levelDown(q); }   // v3.12：正しいレーンだが FAIR の窓の外＝「おしい」（集計は従来どおり Miss）
   G.score+=q.pts; G.lastJudge={q,t:performance.now()};
+  hpApply(q);
   if(mode==='play'&&q.pts>0) burst(lane,q.res,fever);   // v3.10：判定バースト（ミス・誤答では出さない）
   if(mode==='play'&&q.close) closeSound();
   reconcileNext(q);
   return q;
 }
 function checkMisses(st){
-  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;levelDown(q);G.lastJudge={q,t:performance.now()};reconcileNext(q); } }
+  if(G.over) return;
+  for(const q of Q){ if(q&&!q.judged&&st>q.target+ACCEPT){ q.judged=true;q.res='MISS';q.pts=0;q.noTap=true;G.M++;G.combo=0;levelDown(q);G.lastJudge={q,t:performance.now()};hpApply(q);if(G.over) return;reconcileNext(q); } }
 }
+/* ===== v3.16：体力ゲージ ===== */
+// 正解は判定に応じて回復（OK・FAIR は ±0）、誤答・Miss・おしいは −12。上限100・下限0。フィーバーとは無関係
+function hpApply(q){
+  const d=(q.res in HP_GAIN)?HP_GAIN[q.res]:-HP_DMG;
+  const before=G.hp; G.hp=Math.max(0,Math.min(HP_MAX,G.hp+d)); q.hp=G.hp;
+  if(G.hp>before) G.hpShow=G.hp; else if(G.hp<before) G.hpHitT=performance.now();
+  if(G.hp<=0&&before>0){ const qn=q.bar-INTRO+1; if(qn<NA+NB+NF) gameOver(qn); }   // 40問目の判定で0になった場合は通常クリア
+}
+let overTimer=0;
+function gameOver(qn){
+  G.over=true; G.overQ=qn;
+  if(mode!=='play') return;   // 検品用シミュレーション（画面なし）では状態だけ立てる
+  mode='over'; clearInterval(schedTimer); G.overAt=performance.now();
+  try{ const c=document.createElement('canvas'); c.width=cv.width; c.height=cv.height; c.getContext('2d').drawImage(cv,0,0); G.overSnap=c; }catch(e){ G.overSnap=null; }   // 最後の画面を残して暗くする
+  if(ctx&&musicBus){ const t=ctx.currentTime; musicBus.gain.cancelScheduledValues(t); musicBus.gain.setValueAtTime(musicBus.gain.value,t); musicBus.gain.linearRampToValueAtTime(0,t+0.08); }   // 曲を止める（先読み済みの音も消す）
+  overJingle();
+  clearTimeout(overTimer); overTimer=setTimeout(()=>{ if(mode==='over') finishGame(); },OVER_MS);
+}
+// 短い下降系のジングル（ファンファーレの代わり）。曲のバスは止めているので comp へ直接
+function overJingle(){ if(!ctx) return; const t=ctx.currentTime+0.05;
+  [[0,71],[.16,67],[.32,64],[.48,59]].forEach(([dt,m],i)=>{ tone(t+dt,m,i<3?0.15:0.7,0.11,'square',2400,comp); tone(t+dt,m-12,i<3?0.15:0.7,0.05,'triangle',1800,comp); });
+  tone(t+0.48,47,0.9,0.16,'sawtooth',500,comp); }
 function levelDown(q){ setLevel(Math.max(1,G.level-LV_DROP),q); }   // 誤答・Miss：1レベル下げる（下限 Lv1）
 function setLevel(lv,q){
   if(lv===G.level) return;
@@ -810,21 +841,24 @@ function startGame(){
   unlockAudio(); newGame();
   mode='play'; show(null);
   t0=ctx.currentTime+0.25; nextStep=0; musicReset(ctx.currentTime);
+  clearTimeout(overTimer); if(musicBus){ musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setValueAtTime(0.8,ctx.currentTime); }   // v3.16：ゲームオーバーで止めた曲の音量を戻す
   clearInterval(schedTimer); schedTimer=setInterval(scheduler,TICK_MS); scheduler();
 }
 function finishGame(){
-  mode='result'; clearInterval(schedTimer);
+  mode='result'; clearInterval(schedTimer); clearTimeout(overTimer);
   const $=id=>document.getElementById(id);
   const total=NA+NB+NF;
+  G.nAsked=Math.max(1,Q.filter(q=>q&&q.presented).length);   // v3.16：実際に出題された問題数（正解率・Perfect率の分母）
   $('rScore').textContent=G.score.toLocaleString();
-  $('rSub').textContent=`${total}問　1問＝Lv×判定点（P100・EX80・GR60・GD40・OK25・F10）`;
+  $('rHead').textContent=G.over?'GAME OVER':'RESULT'; $('result').classList.toggle('over',!!G.over);
+  $('rSub').textContent=G.over?`${G.overQ}/${total}問で体力がなくなりました`:`${total}問　1問＝Lv×判定点（P100・EX80・GR60・GD40・OK25・F10）`;
   $('rBase').textContent=G.base.toLocaleString(); $('rFev').textContent=(G.score-G.base).toLocaleString();
   $('rLv').textContent='Lv.'+G.maxAsked;   // v2.2：実際に出題された最高レベル
-  $('rAcc').textContent=Math.round(G.correct/total*100)+'%';
+  $('rAcc').textContent=Math.round(G.correct/G.nAsked*100)+'%';
   $('rMax').textContent=G.maxCombo;
   for(const n of JNAMES) $('rJ_'+n).textContent=G.J[n]; $('rM').textContent=G.M; $('rW').textContent=G.W;
   $('rEL').textContent=`${G.early}／${G.late}`;
-  G.newRec=saveBest(G.score,G.maxAsked,rankOf(G.score,G.correct,G.P,G.W,G.M));   // v3.12：自己ベスト（項目ごとに更新）
+  G.newRec=saveBest(G.score,G.maxAsked,rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked));   // v3.12：自己ベスト（項目ごとに更新）
   ['Score','Lv','Rank'].forEach(k=>$('nr'+k).classList.toggle('on',false));
   if(typeof regReset==='function') regReset();   // v3.15：登録欄はプレイごとにリセット（名前は前回の登録名）
   show('result');
@@ -846,13 +880,14 @@ showBest();
 const SCORE_MAX=65200, RANK_Q=40;
 const RANKS=[['SSS',90],['SS',80],['S',70],['A',60],['B',50],['C',40],['D',30],['E',20],['F',10],['G',-Infinity]];
 // 評価ポイント＝スコア率×0.5＋正解率×0.3＋Perfect率×0.2（correct＝Perfect＋Great＋Good の数）。純粋関数
-function rankPoints(score,correct,perfect){
-  const p=(score/SCORE_MAX*100)*0.5+(correct/RANK_Q*100)*0.3+(perfect/RANK_Q*100)*0.2;
+function rankPoints(score,correct,perfect,n=RANK_Q){   // v3.16：n＝出題数（ゲームオーバー時は到達した問題数）。スコア率の分母は 65,200 のまま
+  n=Math.max(1,n||RANK_Q);
+  const p=(score/SCORE_MAX*100)*0.5+(correct/n*100)*0.3+(perfect/n*100)*0.2;
   return Math.round(p*1e9)/1e9;   // 浮動小数の誤差でしきい値（60.0 など）を割らないよう丸める
 }
 // 上限ルール：誤答＋Miss が1以上なら SSS にせず SS。純粋関数
-function rankOf(score,correct,perfect,wrong,miss){
-  const pt=rankPoints(score,correct,perfect); let r='G';
+function rankOf(score,correct,perfect,wrong,miss,n=RANK_Q){
+  const pt=rankPoints(score,correct,perfect,n); let r='G';
   for(const [k,t] of RANKS) if(pt>=t){ r=k; break; }
   if(r==='SSS'&&(wrong+miss)>=1) r='SS';
   return r;
@@ -871,7 +906,7 @@ function resultFit(){ // ボタンまで画面内に収まるよう、必要な�
 function resultFx(){
   resultStop();
   const sec=document.getElementById('result'), rk=document.getElementById('rRank'), sc=document.getElementById('rScore'), bd=document.getElementById('rBadges');
-  const rank=rankOf(G.score,G.correct,G.P,G.W,G.M), badges=badgesOf(G), hi=['SSS','SS','S'].includes(rank);
+  const rank=rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked||RANK_Q), badges=badgesOf(G), hi=!G.over&&['SSS','SS','S'].includes(rank);
   RES={rank,badges,score:G.score,start:performance.now(),raf:0,fxRaf:0,revealed:false,done:false,scale:1};
   rk.className='rank rk-'+rank; rk.firstChild.textContent=rank;
   bd.innerHTML=badges.map(b=>`<span class="badge ${b==='ALL PERFECT'?'ap':'fc'}">${b}</span>`).join('');
@@ -888,7 +923,7 @@ function resultFx(){
   const rankShow=()=>{ if(RES.rankShown||RES.done) return; RES.rankShown=true; clearTimeout(RES.wait);
     rk.classList.add('show'); bd.querySelectorAll('.badge').forEach(b=>b.classList.add('show'));
     if(nr.rank) document.getElementById('nrRank').classList.add('on');
-    fanfare(rank); RES.fanfareAt=performance.now(); if(hi) confetti(rank); };
+    if(!G.over) fanfare(rank); RES.fanfareAt=performance.now(); if(hi) confetti(rank); };   // v3.16：ゲームオーバー時はファンファーレなし（下降ジングルは移行時に鳴らした）
   const reveal=(now)=>{ if(RES.revealed) return; RES.revealed=true; cancelAnimationFrame(RES.raf);
     sc.textContent=RES.score.toLocaleString(); RES.numbersAt=performance.now();
     if(nr.score) document.getElementById('nrScore').classList.add('on'); if(nr.lv) document.getElementById('nrLv').classList.add('on');
@@ -1152,10 +1187,39 @@ function drawFx(now,fever,layer){
 }
 // レベルバッジの色：Lv1 シアン → 緑 → 黄 → 橙 → 赤 → ピンク → Lv20 紫（色相を回す）
 const lvColor=lv=>`hsl(${Math.round(190-(lv-1)*270/(LV_MAX-1)+360)%360},100%,${lv>=14?68:62}%)`;
+/* v3.16：体力ゲージ。緑→50以下で黄→25以下で赤。ダメージで点滅し、減った分は少し遅れて縮む */
+const HP_COL=hp=>hp<=25?'#ff5a6e':hp<=50?'#ffd24a':'#5dffa8';
+function drawHP(now,mx,cx){
+  const x0=cx+58, x1=W-mx-4, w=x1-x0, y=29, h=9; if(w<40) return;
+  const dt=Math.min(100,now-(G._hpT||now)); G._hpT=now;
+  if(G.hpShow>G.hp&&now-G.hpHitT>200) G.hpShow=Math.max(G.hp,G.hpShow-45*dt/1000);   // 減少分のアニメーション（約0.2秒の溜めのあと 45/秒）
+  if(G.hpShow<G.hp) G.hpShow=G.hp;
+  const hit=now-G.hpHitT, flash=hit<480, blink=flash&&Math.floor(hit/80)%2===0, col=HP_COL(G.hp);
+  g2.textBaseline='alphabetic'; g2.textAlign='left'; g2.fillStyle=flash?'#ff8a98':'#8b96b8'; g2.font='700 11px -apple-system,sans-serif'; g2.fillText('HP',x0,22);
+  g2.textAlign='right'; g2.fillStyle=col; g2.font='800 12px -apple-system,sans-serif'; g2.fillText(String(Math.round(G.hp*10)/10),x1,22);
+  rr(x0,y,w,h,h/2); g2.fillStyle='rgba(255,255,255,.10)'; g2.fill(); g2.lineWidth=1; g2.strokeStyle=flash?'rgba(255,90,110,.9)':'rgba(184,140,255,.35)'; g2.stroke();
+  const wl=w*G.hpShow/HP_MAX, wh=w*G.hp/HP_MAX;
+  if(wl>wh+0.5){ g2.save(); rr(x0,y,w,h,h/2); g2.clip(); g2.fillStyle=blink?'#fff':'rgba(255,170,180,.85)'; g2.fillRect(x0+wh,y,wl-wh,h); g2.restore(); }   // 減った分（白〜薄赤で残して縮める）
+  if(wh>0){ g2.save(); rr(x0,y,w,h,h/2); g2.clip(); g2.globalAlpha=blink?0.35:1; g2.shadowColor=col; g2.shadowBlur=8; g2.fillStyle=col; g2.fillRect(x0,y,wh,h); g2.restore(); }
+  g2.globalAlpha=1; g2.shadowBlur=0;
+}
+// v3.16：ゲームオーバー時の画面（最後のフレームを暗くして GAME OVER と到達問題数）
+function drawOver(now){
+  const k=Math.min(1,(now-G.overAt)/450);
+  g2.setTransform(1,0,0,1,0,0); if(G.overSnap) g2.drawImage(G.overSnap,0,0); else { g2.fillStyle='#0a0f1b'; g2.fillRect(0,0,cv.width,cv.height); }
+  g2.setTransform(DPR,0,0,DPR,0,0);
+  g2.fillStyle=`rgba(6,4,16,${(0.62*k).toFixed(3)})`; g2.fillRect(0,0,W,H);
+  const u=Math.min(1,(now-G.overAt)/260), sc=1.35-0.35*(1-Math.pow(1-u,3));
+  g2.save(); g2.globalAlpha=u; g2.translate(W/2,H*0.42); g2.scale(sc,sc); g2.textAlign='center'; g2.textBaseline='middle';
+  g2.font=`900 ${Math.round(Math.min(56,W*0.13))}px -apple-system,sans-serif`; g2.shadowColor='#ff5a6e'; g2.shadowBlur=24; g2.fillStyle='#ff5a6e'; g2.fillText('GAME OVER',0,0);
+  g2.shadowBlur=0; g2.font='800 18px -apple-system,sans-serif'; g2.fillStyle='#ffd0d6'; g2.fillText(`${G.overQ} / ${NA+NB+NF}問`,0,Math.min(56,W*0.13)*0.5+26);
+  g2.restore(); g2.globalAlpha=1;
+}
 function draw(){
   requestAnimationFrame(draw);
   g2.setTransform(DPR,0,0,DPR,0,0);
   const now=performance.now();
+  if(mode==='over'){ OV.classList.remove('on'); if(fxOn){ fxOn=false; fxc.style.visibility='hidden'; } drawOver(now); return; }   // v3.16：ゲームオーバーの溜め
   const st=(mode==='play'&&ctx)?songNow():-1;
   if(mode==='play'&&st>BARS*BAR+1.0){ finishGame(); }
   const bar=Math.floor(st/BAR), beatF=(st-bar*BAR)/BEAT, beat=Math.floor(beatF);
@@ -1245,6 +1309,7 @@ function draw(){
     g2.fillStyle=(lf&&!lf.up&&a>0)?'#ffd0d6':lvCol; g2.font='900 15px -apple-system,sans-serif'; g2.textBaseline='middle';
     g2.fillText('Lv.'+G.level,0,1); g2.shadowBlur=0; g2.restore();
   }
+  drawHP(now,mx,cx);   // v3.16：体力ゲージ（HUD 右側。問題・ゲートには重ならない）
   // 問題エリア
   rr(mx,qTop,W-mx*2,qH,18); g2.fillStyle=fever?'rgba(44,16,40,.78)':'rgba(22,16,44,.78)'; g2.fill();
   if(fever){ g2.shadowColor=PK; g2.shadowBlur=16; } g2.strokeStyle=fever?sunsetGrad(mx,W-mx,0.75):'rgba(184,140,255,.30)'; g2.lineWidth=fever?2:1.5; g2.stroke(); g2.shadowBlur=0;
@@ -1344,7 +1409,7 @@ async function regSend(){
   if(!n){ regMsg('ニックネームを入れてください','ng'); return; }
   if(REG.sent.has(n)) return;
   $('rName').value=n; $('rName').blur();
-  const play=REG.play, rec={name:n,score:G.score,level:G.maxAsked,rank:rankOf(G.score,G.correct,G.P,G.W,G.M)};
+  const play=REG.play, rec={name:n,score:G.score,level:G.maxAsked,rank:rankOf(G.score,G.correct,G.P,G.W,G.M,G.nAsked||RANK_Q)};
   REG.busy=true; regUI(); regMsg('送信中…');
   let o=null, err=null;
   try{ o=await rkFetch(rec); }catch(e){ err=e; }
@@ -1422,6 +1487,7 @@ $('bCalBack').onclick=()=>{calStop();mode='title';show('settings');};
 window.__BC={get Q(){return Q;},get cal(){return cal;},get ctx(){return ctx;},audioTimeAt,get G(){return G;},get mode(){return mode;},get t0(){return t0;},
   judgeAt,songNow,targetOf,ensureQuestion,startGame,finishGame,rankOf,rankPoints,RANKS,badgesOf,resultFit,get RES(){return RES;},newGame,checkMisses,markPresented,genQuestion,GEN,lvColor,projS,projY,get P3(){return P3;},get PT(){return PT;},burst,initAudio,scheduleStep,musicReset,set musicOverride(f){musicOverride=f;},layerTargets,get LG(){return LG;},texHTML,texFail,toTeX,chipFill,qboxFill,get L(){return L;},
   JUDGES,JNAMES,judgeOf,loadBest,saveBest,BEST_KEY,
+  get hp(){return G?G.hp:HP_MAX;},get over(){return !!(G&&G.over);},get overQ(){return G?G.overQ:0;},HP_MAX,HP_DMG,HP_GAIN,OVER_MS,hpApply,get musicGain(){return musicBus?musicBus.gain.value:null;},get nextStep(){return nextStep;},
   get RANK_URL(){return RANK_URL;},set RANK_URL(u){RANK_URL=u;},NAME_KEY,regSend,rkShow,rkClose,rkLoad,get REG(){return REG;},get RK(){return RK;},
   consts:{BPM,BAR,BEAT,BARS,INTRO,NA,NB,NF,WIN_P,WIN_D,WIN_FAIR:WIN_D,ACCEPT,LV_MAX,LV_STEP,LV_DROP,FEVER_COMBO,FEVER_BARS,FEVER_MUL,JUDGES}};
 </script>
